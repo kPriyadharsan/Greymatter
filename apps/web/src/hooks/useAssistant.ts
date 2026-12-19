@@ -1,15 +1,117 @@
-import { useCallback, useRef, useState } from "react";
-import { ApiError, streamQueryRag } from "@/services/api";
-import type { ChatMessage, QueryFilters } from "@/types/api";
+import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  ApiError,
+  createConversation,
+  deleteConversation,
+  getConversation,
+  listConversations,
+  streamQueryRag,
+} from "@/services/api";
+import type {
+  ChatMessage,
+  ConversationSummary,
+  PersistedMessage,
+  QueryFilters,
+} from "@/types/api";
 
 function makeId(): string {
   return `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
 }
 
+function toChatMessage(msg: PersistedMessage): ChatMessage {
+  const citedIndices = msg.citations.filter((c) => c.cited).map((c) => c.index);
+  return {
+    id: msg.id,
+    role: msg.role,
+    content: msg.content,
+    sources: msg.citations,
+    citedIndices,
+    invalidCitationIndices: [],
+    citationStatus: msg.citation_status ?? undefined,
+    citationWarning: msg.citation_warning,
+    model: msg.model ?? undefined,
+    latencyMs: msg.latency_ms ?? undefined,
+    error:
+      msg.status === "failed"
+        ? (msg.citation_warning ?? "Generation failed.")
+        : msg.status === "interrupted"
+          ? "Response was interrupted before completion."
+          : undefined,
+    isStreaming: false,
+    createdAt: msg.created_at,
+  };
+}
+
 export function useAssistant() {
+  const [conversations, setConversations] = useState<ConversationSummary[]>([]);
+  const [activeConversationId, setActiveConversationId] = useState<string | null>(null);
+  const [historyLoading, setHistoryLoading] = useState(true);
+  const [historyError, setHistoryError] = useState<string | null>(null);
+  const [messagesLoading, setMessagesLoading] = useState(false);
+
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [isStreaming, setIsStreaming] = useState(false);
   const abortRef = useRef<AbortController | null>(null);
+
+  const refreshConversations = useCallback(async (signal?: AbortSignal) => {
+    setHistoryLoading(true);
+    try {
+      const res = await listConversations({ limit: 50, signal });
+      setConversations(res.items);
+      setHistoryError(null);
+    } catch (err) {
+      if (err instanceof DOMException && err.name === "AbortError") return;
+      setHistoryError(
+        err instanceof ApiError ? err.message : "Unable to load conversation history.",
+      );
+    } finally {
+      setHistoryLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    void refreshConversations(controller.signal);
+    return () => controller.abort();
+  }, [refreshConversations]);
+
+  const selectConversation = useCallback(async (conversationId: string) => {
+    abortRef.current?.abort();
+    abortRef.current = null;
+    setIsStreaming(false);
+    setActiveConversationId(conversationId);
+    setMessagesLoading(true);
+    try {
+      const detail = await getConversation(conversationId);
+      setMessages(detail.messages.map(toChatMessage));
+      setHistoryError(null);
+    } catch (err) {
+      setHistoryError(
+        err instanceof ApiError ? err.message : "Failed to load conversation messages.",
+      );
+    } finally {
+      setMessagesLoading(false);
+    }
+  }, []);
+
+  const startNewConversation = useCallback(() => {
+    abortRef.current?.abort();
+    abortRef.current = null;
+    setIsStreaming(false);
+    setActiveConversationId(null);
+    setMessages([]);
+  }, []);
+
+  const removeConversation = useCallback(
+    async (conversationId: string) => {
+      await deleteConversation(conversationId);
+      setConversations((prev) => prev.filter((c) => c.id !== conversationId));
+      if (activeConversationId === conversationId) {
+        startNewConversation();
+      }
+    },
+    [activeConversationId, startNewConversation],
+  );
 
   const stopStreaming = useCallback(() => {
     abortRef.current?.abort();
@@ -20,13 +122,6 @@ export function useAssistant() {
     );
   }, []);
 
-  const clearConversation = useCallback(() => {
-    abortRef.current?.abort();
-    abortRef.current = null;
-    setIsStreaming(false);
-    setMessages([]);
-  }, []);
-
   const sendMessage = useCallback(
     async (
       question: string,
@@ -34,6 +129,24 @@ export function useAssistant() {
     ) => {
       const trimmed = question.trim();
       if (!trimmed || isStreaming) return;
+
+      let convId = activeConversationId;
+      if (!convId) {
+        try {
+          const created = await createConversation();
+          convId = created.id;
+          setActiveConversationId(created.id);
+          setConversations((prev) => [created, ...prev]);
+          setHistoryError(null);
+        } catch (err) {
+          setHistoryError(
+            err instanceof ApiError
+              ? err.message
+              : "Unable to create persistent conversation in PostgreSQL.",
+          );
+          return;
+        }
+      }
 
       const userMsg: ChatMessage = {
         id: makeId(),
@@ -66,6 +179,7 @@ export function useAssistant() {
         await streamQueryRag(
           {
             question: trimmed,
+            conversation_id: convId,
             top_k: options?.topK,
             filters: options?.filters,
             include_snippets: true,
@@ -124,16 +238,25 @@ export function useAssistant() {
         }
         setIsStreaming(false);
         updateAssistant((m) => (m.isStreaming ? { ...m, isStreaming: false } : m));
+        void refreshConversations();
       }
     },
-    [isStreaming],
+    [activeConversationId, isStreaming, refreshConversations],
   );
 
   return {
+    conversations,
+    activeConversationId,
+    historyLoading,
+    historyError,
+    messagesLoading,
     messages,
     isStreaming,
     sendMessage,
     stopStreaming,
-    clearConversation,
+    startNewConversation,
+    selectConversation,
+    removeConversation,
+    refreshConversations,
   };
 }

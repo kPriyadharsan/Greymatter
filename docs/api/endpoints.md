@@ -1,34 +1,34 @@
 # REST API Contract
 
-All endpoints except `/health` are prefixed with `/api/v1`. Errors use a uniform envelope:
+All endpoints except `/health` are prefixed with `/api/v1`. Errors return a uniform JSON envelope (`{ "error": { "code", "message", "details" } }`).
 
-```json
-{
-  "error": {
-    "code": "DOCUMENT_NOT_FOUND",
-    "message": "Document '...' not found.",
-    "details": {}
-  }
-}
-```
+## Health
 
-## Endpoints
+- **`GET /health`** — Returns `200` (`ok`) or `503` (`degraded`) with independent readiness for:
+  - `vector_db` (`provider: "Zilliz Cloud"`, `collection`, `ready`, `vector_dim`, `points_count`, `detail`)
+  - `database` (`provider: "PostgreSQL"`, `ready`, `migrations_ready`, `server_version`, `detail`)
+  - `gemini_configured` (boolean only)
+  - `models` (safe identifiers only)
+
+## Documents (PostgreSQL Metadata + Zilliz Vectors)
 
 | Method | Path | Description |
 | --- | --- | --- |
-| `GET` | `/health` | Returns `200` (`ok`) or `503` (`degraded`) with Qdrant readiness, mode, collection, points count, and safe model IDs. |
-| `POST` | `/api/v1/documents` | `multipart/form-data` (`file`, optional `tags` JSON array or CSV, optional `overwrite` bool). Returns `201` (`indexed`) or `200` (`skipped`). |
-| `GET` | `/api/v1/documents` | Query params: `limit` (1–200), `offset` (>=0), `tag` (exact match). Returns `{ items, total, limit, offset }`. |
-| `GET` | `/api/v1/documents/{doc_id}` | Returns metadata summary for a single document or `404`. |
-| `DELETE` | `/api/v1/documents/{doc_id}` | Deletes all Qdrant vectors matching `metadata.doc_id`. Returns `{ doc_id, deleted_chunks }`. |
-| `POST` | `/api/v1/query` | JSON body `{ question, top_k?, score_threshold?, filters?: { doc_ids?, tags? }, include_snippets? }`. Returns `{ answer, sources[], model, usage, latency_ms }`. |
-| `POST` | `/api/v1/query/stream` | Same body as `/api/v1/query`. Streams SSE events: `sources` → `token`* → `done` (or `error`). |
+| `POST` | `/api/v1/documents` | Upload & ingest `.pdf`, `.txt`, `.md` (`tags`, `overwrite`). Persists version lifecycle in PostgreSQL; vectors in Zilliz Cloud. Returns `201` (`indexed`) or `200` (`skipped`). |
+| `GET` | `/api/v1/documents` | Paginated listing from PostgreSQL (`limit`, `offset`, `tag`). |
+| `GET` | `/api/v1/documents/{doc_id}` | Single document metadata & status from PostgreSQL. |
+| `DELETE` | `/api/v1/documents/{doc_id}` | Marks `deleting` → deletes vectors from Zilliz → deletes relational row only after vector deletion succeeds. |
 
-## Status Codes
+## Conversations (Neon PostgreSQL)
 
-- `413 FILE_TOO_LARGE` — exceeds `MAX_UPLOAD_MB`
-- `415 UNSUPPORTED_FILE_TYPE` — extension not in `.pdf`, `.txt`, `.md`
-- `422 INGESTION_ERROR` — empty, unreadable, encrypted, or invalid PDF header
-- `404 DOCUMENT_NOT_FOUND` — unknown `doc_id`
-- `502 GENERATION_ERROR` — Gemini generation failure
-- `503 CONFIGURATION_ERROR` / `VECTOR_STORE_ERROR` — missing API key/model or Qdrant error
+| Method | Path | Description |
+| --- | --- | --- |
+| `POST` | `/api/v1/conversations` | Create a new conversation (`title?`). Returns `201`. |
+| `GET` | `/api/v1/conversations` | List conversations ordered by `updated_at` desc (`limit`, `offset`). |
+| `GET` | `/api/v1/conversations/{conversation_id}` | Return conversation with ordered `messages[]` and validated `citations[]`. |
+| `DELETE` | `/api/v1/conversations/{conversation_id}` | Delete conversation and cascade-delete all messages. |
+
+## RAG Query & Streaming
+
+- **`POST /api/v1/query`** — Accepts optional `conversation_id`. Persists user & assistant messages with validated citations when provided.
+- **`POST /api/v1/query/stream`** — SSE events (`sources` → `token`* → `done` / `error`). Includes `conversation_id` and citation validation fields in `done`. Persists assistant turn once stream finishes (`complete`, `interrupted`, or `failed`).

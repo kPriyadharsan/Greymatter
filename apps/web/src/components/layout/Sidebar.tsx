@@ -35,16 +35,23 @@ export function Sidebar({
   health,
   healthError,
 }: SidebarProps) {
-  const statusColor = health?.qdrant.ready
+  const allReady = Boolean(
+    health?.vector_db.ready && health?.database.ready && health?.database.migrations_ready,
+  );
+  const statusColor = allReady
     ? "bg-[var(--brand)]"
     : healthError || health?.status === "degraded"
       ? "bg-[var(--danger)]"
       : "bg-[var(--warning)]";
 
-  const statusLabel = health?.qdrant.ready
-    ? `Connected · ${health.qdrant.mode}`
+  const statusLabel = allReady
+    ? "All services ready"
     : health?.status === "degraded"
-      ? "Qdrant degraded"
+      ? !health.database.ready
+        ? "PostgreSQL unavailable"
+        : !health.database.migrations_ready
+          ? "Migrations required"
+          : "Zilliz Cloud degraded"
       : healthError
         ? "API offline"
         : "Checking API…";

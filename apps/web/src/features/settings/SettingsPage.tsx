@@ -44,7 +44,7 @@ export function SettingsPage({
           <div>
             <div className="flex items-center gap-2">
               <h2 className="text-sm font-semibold text-[var(--text)]">Backend connection</h2>
-              {health?.qdrant.ready ? (
+              {health?.status === "ok" ? (
                 <Badge variant="success">Healthy</Badge>
               ) : health?.status === "degraded" ? (
                 <Badge variant="warning">Degraded</Badge>
@@ -74,24 +74,66 @@ export function SettingsPage({
             mono
           />
           <Row
-            label="Qdrant mode"
-            value={health ? health.qdrant.mode : "—"}
+            label="Vector Database"
+            value={health ? health.vector_db.provider : "Zilliz Cloud"}
+          />
+          <Row
+            label="Active collection"
+            value={health ? health.vector_db.collection : "—"}
             mono
           />
           <Row
-            label="Qdrant collection"
-            value={health ? health.qdrant.collection : "—"}
+            label="Collection vector dimension"
+            value={health?.vector_db.vector_dim != null ? String(health.vector_db.vector_dim) : "—"}
             mono
           />
           <Row
-            label="Indexed vector points"
-            value={health?.qdrant.points_count != null ? String(health.qdrant.points_count) : "—"}
+            label="Indexed vectors"
+            value={
+              health?.vector_db.points_count != null ? String(health.vector_db.points_count) : "—"
+            }
             mono
           />
-          {health?.qdrant.detail && (
-            <Row label="Health detail" value={health.qdrant.detail} />
+          {health?.vector_db.detail && (
+            <Row label="Health detail" value={health.vector_db.detail} />
           )}
           {healthError && <Row label="Connection error" value={healthError} />}
+        </div>
+      </Card>
+
+      {/* Neon PostgreSQL */}
+      <Card className="p-5">
+        <div className="flex items-center gap-2">
+          <h2 className="text-sm font-semibold text-[var(--text)]">Neon PostgreSQL</h2>
+          {health?.database.ready && health.database.migrations_ready ? (
+            <Badge variant="success">Ready</Badge>
+          ) : health?.database.ready ? (
+            <Badge variant="warning">Migrations Needed</Badge>
+          ) : (
+            <Badge variant="danger">Unavailable</Badge>
+          )}
+        </div>
+        <p className="mt-0.5 text-xs text-[var(--text-muted)]">
+          Relational source of truth for document metadata, versions, and conversations.
+        </p>
+        <div className="mt-4">
+          <Row label="Database type" value={health?.database.provider ?? "PostgreSQL"} />
+          <Row
+            label="Connection status"
+            value={health?.database.ready ? "Connected" : "Disconnected"}
+          />
+          <Row
+            label="Schema migrations"
+            value={
+              health ? (health.database.migrations_ready ? "Up to date" : "Pending") : "—"
+            }
+          />
+          <Row
+            label="Server version"
+            value={health?.database.server_version ?? "—"}
+            mono
+          />
+          {health?.database.detail && <Row label="Detail" value={health.database.detail} />}
         </div>
       </Card>
 
@@ -103,6 +145,10 @@ export function SettingsPage({
         </p>
 
         <div className="mt-4">
+          <Row
+            label="Gemini credentials"
+            value={health ? (health.gemini_configured ? "Configured" : "Not configured") : "—"}
+          />
           <Row
             label="Chat model"
             value={health ? health.models.chat : "—"}
@@ -123,8 +169,9 @@ export function SettingsPage({
         <div className="mt-4 flex items-start gap-2.5 rounded-lg border border-[var(--border)] bg-[var(--surface-muted)] px-3.5 py-2.5 text-xs text-[var(--text-secondary)]">
           <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-[var(--brand)]" />
           <p>
-            Gemini and Qdrant API keys are never sent to the browser or bundled into frontend
-            environment variables. Configure them exclusively in the backend environment.
+            Gemini, Zilliz Cloud, and PostgreSQL credentials are never sent to the browser or
+            bundled into frontend environment variables. Configure them exclusively in the backend
+            environment.
           </p>
         </div>
       </Card>
@@ -161,7 +208,10 @@ export function SettingsPage({
         <div className="mt-3">
           <Row label="Application" value="PSYCHOBOS Document Intelligence Workspace" />
           <Row label="Frontend version" value="0.1.0" mono />
-          <Row label="Architecture" value="React + Vite → FastAPI → RAG Package → LangChain → Qdrant + Gemini" />
+          <Row
+            label="Architecture"
+            value="React + Vite → FastAPI → RAG Package → LangChain → Zilliz Cloud + Gemini + Neon PostgreSQL"
+          />
           <Row label="Authentication" value="Not yet implemented (planned milestone)" />
         </div>
       </Card>

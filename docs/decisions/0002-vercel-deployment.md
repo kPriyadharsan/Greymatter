@@ -1,13 +1,13 @@
 # ADR 0002: Vercel Free-Tier Deployment Strategy
 
 ## Status
-Accepted (configuration prepared; not yet deployed)
+Accepted (configuration prepared; not yet deployed; updated for Zilliz-only storage per ADR 0004)
 
 ## Context
 PSYCHOBOS targets Vercel's free tier for hosting both a Vite React SPA (`apps/web`) and a FastAPI Python backend (`apps/api`).
 
 ## Decision
-Use a **two-project Vercel deployment strategy** from the same Git repository rather than cramming both into a single serverless bundle:
+Use a **two-project Vercel deployment strategy** from the same Git repository:
 
 1. **Frontend Project (`psychobos-web`)**
    - Root Directory: `apps/web` (or repo root using root `vercel.json`)
@@ -21,10 +21,9 @@ Use a **two-project Vercel deployment strategy** from the same Git repository ra
    - Config: `apps/api/vercel.json` (`@vercel/python`)
    - Dependencies: `apps/api/requirements.txt` (exported from root `uv.lock` via `uv export`)
    - Environment variables:
-     - `QDRANT_MODE=server` (**required** — local disk does not persist on serverless)
-     - `QDRANT_URL=<qdrant-cloud-free-cluster-url>`
-     - `QDRANT_API_KEY=<qdrant-cloud-api-key>`
-     - `QDRANT_COLLECTION=psychobos_docs`
+     - `ZILLIZ_CLOUD_URI=<zilliz-public-endpoint-url>`
+     - `ZILLIZ_CLOUD_TOKEN=<zilliz-api-key>`
+     - `MILVUS_COLLECTION_NAME=psychobos_documents`
      - `GOOGLE_API_KEY=<gemini-api-key>`
      - `GEMINI_CHAT_MODEL=<active-gemini-flash-model-id>`
      - `GEMINI_EMBEDDING_MODEL=gemini-embedding-001`
@@ -33,8 +32,10 @@ Use a **two-project Vercel deployment strategy** from the same Git repository ra
      - `MAX_UPLOAD_MB=4` (Vercel serverless request body limit is ~4.5 MB)
 
 ## Known Serverless Constraints
-- **Ephemeral filesystem:** `QDRANT_MODE=local` will NOT persist data across invocations. Always use `QDRANT_MODE=server` (e.g., Qdrant Cloud free tier).
-- **Request payload size:** Vercel serverless functions reject request bodies above ~4.5 MB (well below local default `MAX_UPLOAD_MB=25`).
+- **Request payload size:** Vercel serverless functions reject request bodies above ~4.5 MB (below local default `MAX_UPLOAD_MB=25`).
 - **Execution timeout:** Synchronous PDF parsing + batch embedding can time out on free-tier limits for large PDFs. Future milestone: direct-to-object-storage uploads (e.g., Cloudflare R2) + async ingestion queue.
-- **SSE streaming:** Verify streaming behavior on the chosen Vercel runtime/Fluid Compute plan, as buffering or idle timeouts can cut long streams short.
-- **Bundle size:** Verify total installed size of `langchain-*`, `qdrant-client`, `grpcio`, and `google-genai` against Vercel Python's serverless bundle limit before first production deploy.
+- **SSE streaming:** Verify streaming behavior on the chosen Vercel runtime/Fluid Compute plan.
+- **Bundle size:** `pymilvus` pulls in `pandas`, `numpy`, and `grpcio`. Verify total Linux unzipped bundle size against Vercel Python's serverless limit before first production deploy.
+
+## Historical Note
+An earlier revision of this ADR referenced Qdrant Cloud / `QDRANT_MODE=server`. That configuration is **superseded** by [ADR 0004](0004-zilliz-only-storage.md).

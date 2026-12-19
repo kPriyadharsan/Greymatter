@@ -1,0 +1,146 @@
+"""Persistent conversation CRUD endpoints backed by Neon PostgreSQL."""
+
+from __future__ import annotations
+
+from uuid import UUID
+
+from fastapi import APIRouter, Depends, Query, status
+
+from psychobos.api.deps import get_db_manager
+from psychobos.api.schemas import (
+    ConversationCreateRequest,
+    ConversationDetailResponse,
+    ConversationListResponse,
+    ConversationSummaryResponse,
+    DeleteConversationResponse,
+    MessageResponse,
+    SourceCitationResponse,
+)
+from psychobos.db import DatabaseManager, classify_db_error
+from psychobos.db.repositories import ConversationRepository, MessageRepository
+from psychobos.rag import DocumentNotFoundError, RAGError
+
+router = APIRouter(prefix="/api/v1/conversations", tags=["conversations"])
+
+
+@router.post(
+    "",
+    response_model=ConversationSummaryResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+async def create_conversation(
+    payload: ConversationCreateRequest | None = None,
+    db: DatabaseManager = Depends(get_db_manager),
+) -> ConversationSummaryResponse:
+    """Create a new persisted conversation."""
+    try:
+        async with db.session() as session:
+            record = await ConversationRepository(session).create(
+                title=payload.title if payload else None
+            )
+    except RAGError:
+        raise
+    except Exception as exc:
+        raise classify_db_error(exc) from exc
+
+    return ConversationSummaryResponse(
+        id=record.id,
+        title=record.title,
+        created_at=record.created_at,
+        updated_at=record.updated_at,
+    )
+
+
+@router.get("", response_model=ConversationListResponse)
+async def list_conversations(
+    limit: int = Query(default=50, ge=1, le=200),
+    offset: int = Query(default=0, ge=0),
+    db: DatabaseManager = Depends(get_db_manager),
+) -> ConversationListResponse:
+    """List recent conversations ordered by last update."""
+    try:
+        async with db.session() as session:
+            items, total = await ConversationRepository(session).list_conversations(
+                limit=limit,
+                offset=offset,
+            )
+    except RAGError:
+        raise
+    except Exception as exc:
+        raise classify_db_error(exc) from exc
+
+    return ConversationListResponse(
+        items=[
+            ConversationSummaryResponse(
+                id=c.id,
+                title=c.title,
+                created_at=c.created_at,
+                updated_at=c.updated_at,
+            )
+            for c in items
+        ],
+        total=total,
+        limit=limit,
+        offset=offset,
+    )
+
+
+@router.get("/{conversation_id}", response_model=ConversationDetailResponse)
+async def get_conversation(
+    conversation_id: UUID,
+    db: DatabaseManager = Depends(get_db_manager),
+) -> ConversationDetailResponse:
+    """Return a conversation and all persisted messages in sequence order."""
+    try:
+        async with db.session() as session:
+            conv = await ConversationRepository(session).get(conversation_id)
+            if conv is None:
+                raise DocumentNotFoundError(f"Conversation '{conversation_id}' not found.")
+            msgs = await MessageRepository(session).list_by_conversation(conversation_id)
+    except RAGError:
+        raise
+    except Exception as exc:
+        raise classify_db_error(exc) from exc
+
+    return ConversationDetailResponse(
+        id=conv.id,
+        title=conv.title,
+        created_at=conv.created_at,
+        updated_at=conv.updated_at,
+        messages=[
+            MessageResponse(
+                id=m.id,
+                conversation_id=m.conversation_id,
+                sequence=m.sequence,
+                role=m.role,  # type: ignore[arg-type]
+                content=m.content,
+                status=m.status,  # type: ignore[arg-type]
+                citations=[SourceCitationResponse(**c) for c in (m.citations or [])],
+                model=m.model,
+                citation_status=m.citation_status,
+                citation_warning=m.citation_warning,
+                latency_ms=m.latency_ms,
+                created_at=m.created_at,
+            )
+            for m in msgs
+        ],
+    )
+
+
+@router.delete("/{conversation_id}", response_model=DeleteConversationResponse)
+async def delete_conversation(
+    conversation_id: UUID,
+    db: DatabaseManager = Depends(get_db_manager),
+) -> DeleteConversationResponse:
+    """Delete a conversation and cascade-delete all its messages."""
+    try:
+        async with db.session() as session:
+            deleted = await ConversationRepository(session).delete(conversation_id)
+    except RAGError:
+        raise
+    except Exception as exc:
+        raise classify_db_error(exc) from exc
+
+    if not deleted:
+        raise DocumentNotFoundError(f"Conversation '{conversation_id}' not found.")
+    return DeleteConversationResponse(id=conversation_id, deleted=True)

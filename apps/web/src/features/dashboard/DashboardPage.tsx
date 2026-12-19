@@ -25,7 +25,7 @@ interface DashboardPageProps {
 
 export function DashboardPage({ health, healthLoading, healthError }: DashboardPageProps) {
   const { documents, total, loading, error, refresh } = useDocuments({ limit: 5 });
-  const pointsCount = health?.qdrant.points_count;
+  const pointsCount = health?.vector_db.points_count;
 
   return (
     <div className="mx-auto max-w-6xl space-y-6 p-4 lg:p-6">
@@ -36,8 +36,8 @@ export function DashboardPage({ health, healthLoading, healthError }: DashboardP
             <h2 className="text-base font-semibold tracking-tight text-[var(--text)]">
               Welcome to PSYCHOBOS
             </h2>
-            {health?.qdrant.ready ? (
-              <Badge variant="success">API Ready</Badge>
+            {health?.status === "ok" ? (
+              <Badge variant="success">All Systems Ready</Badge>
             ) : healthError ? (
               <Badge variant="danger">API Offline</Badge>
             ) : health?.status === "degraded" ? (
@@ -45,7 +45,7 @@ export function DashboardPage({ health, healthLoading, healthError }: DashboardP
             ) : null}
           </div>
           <p className="max-w-xl text-xs leading-relaxed text-[var(--text-secondary)]">
-            Index PDF, TXT, and Markdown documents into Qdrant and query them with grounded,
+            Index PDF, TXT, and Markdown documents into Zilliz Cloud and query them with grounded,
             cited Gemini responses.
           </p>
         </div>
@@ -77,7 +77,7 @@ export function DashboardPage({ health, healthLoading, healthError }: DashboardP
             {loading ? "—" : error ? "—" : total}
           </p>
           <p className="mt-1 text-[11px] text-[var(--text-muted)]">
-            Source: GET /api/v1/documents
+            Source: PostgreSQL metadata
           </p>
         </Card>
 
@@ -90,21 +90,21 @@ export function DashboardPage({ health, healthLoading, healthError }: DashboardP
             {healthLoading ? "—" : pointsCount != null ? pointsCount : "—"}
           </p>
           <p className="mt-1 text-[11px] text-[var(--text-muted)]">
-            Source: GET /health (Qdrant points)
+            Source: GET /health (Zilliz Cloud vectors)
           </p>
         </Card>
 
         <Card className="p-4">
           <div className="flex items-center justify-between text-[var(--text-muted)]">
-            <span className="text-xs font-medium">Vector store</span>
+            <span className="text-xs font-medium">Vector database</span>
             <Database className="h-4 w-4" />
           </div>
-          <p className="mt-2 text-2xl font-semibold tracking-tight capitalize text-[var(--text)]">
-            {healthLoading ? "—" : health ? health.qdrant.mode : "Offline"}
+          <p className="mt-2 text-2xl font-semibold tracking-tight text-[var(--text)]">
+            {healthLoading ? "—" : health ? health.vector_db.provider : "Offline"}
           </p>
           <p className="mt-1 truncate text-[11px] text-[var(--text-muted)]">
             {health
-              ? `Collection: ${health.qdrant.collection}`
+              ? `Collection: ${health.vector_db.collection}`
               : healthError ?? "Awaiting backend response"}
           </p>
         </Card>

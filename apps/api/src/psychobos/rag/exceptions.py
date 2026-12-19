@@ -47,7 +47,7 @@ class DocumentNotFoundError(RAGError):
 
 
 class VectorStoreError(RAGError):
-    """Raised on Qdrant initialization, query, or mutation failures."""
+    """Raised on Zilliz Cloud / Milvus initialization, query, or mutation failures."""
 
     code = "VECTOR_STORE_ERROR"
 
@@ -56,3 +56,19 @@ class GenerationError(RAGError):
     """Raised when the LLM fails to generate or stream an answer."""
 
     code = "GENERATION_ERROR"
+
+
+class DatabaseError(RAGError):
+    """Raised on PostgreSQL connectivity, migration, timeout, or constraint failures."""
+
+    code = "DATABASE_UNAVAILABLE"
+
+    def __init__(
+        self,
+        message: str,
+        *,
+        code: str = "DATABASE_UNAVAILABLE",
+        details: dict[str, Any] | None = None,
+    ) -> None:
+        super().__init__(message, details=details)
+        self.code = code

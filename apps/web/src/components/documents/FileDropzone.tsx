@@ -150,7 +150,7 @@ export function FileDropzone({ onUploaded }: FileDropzoneProps) {
           <FileUp className="h-5 w-5" />
         </div>
         <p className="text-sm font-medium text-[var(--text)]">
-          Drop documents here to index into Qdrant
+          Drop documents here to index into Zilliz Cloud
         </p>
         <p className="mt-1 text-xs text-[var(--text-muted)]">
           Supports PDF, TXT, and Markdown up to {formatBytes(CLIENT_MAX_FILE_BYTES)} per file

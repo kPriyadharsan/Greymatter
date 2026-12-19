@@ -5,26 +5,31 @@ React + Vite (apps/web)
         │  HTTP / SSE (centralized typed client)
         ▼
 FastAPI (apps/api/src/psychobos/api)
-        │  Domain models & exceptions
-        ▼
-RAG Package (apps/api/src/psychobos/rag)
-        │  LangChain orchestration
-        ▼
-Qdrant (vector store)  +  Google Gemini (embeddings & chat)
+        ├──► PostgreSQL (Neon, SQLAlchemy 2.x + Psycopg 3)
+        │      documents, document_versions, conversations, messages
+        └──► RAG Package (apps/api/src/psychobos/rag)
+               │  LangChain orchestration (Gemini, chunking, prompts, citations)
+               ▼
+             Zilliz Cloud (Milvus via pymilvus)  +  Google Gemini
 ```
 
 ## Key Boundaries
 
-- **`apps/web`** never receives Gemini or Qdrant credentials. It talks exclusively to FastAPI via `VITE_API_BASE_URL` (or the Vite dev proxy locally).
-- **`apps/api/src/psychobos/api`** handles HTTP transport, validation, CORS, SSE formatting, and exception-to-HTTP mapping. It does not import `langchain_*` or `qdrant_client` directly.
-- **`apps/api/src/psychobos/rag`** encapsulates loaders (`.pdf`, `.txt`, `.md`), chunking, deterministic IDs (`uuid5` from SHA-256 content hash), prompt formatting, Qdrant access, and Gemini factories.
-- **`apps/api/src/psychobos/cli`** reuses `RAGService` directly for offline ingestion, querying, and document management.
-- **`apps/api/src/psychobos/core`** holds typed runtime settings (`pydantic-settings`).
+- **`apps/web`** never receives Gemini, Zilliz Cloud, or PostgreSQL credentials.
+- **`apps/api/src/psychobos/db`** encapsulates ORM models, Neon async engine lifecycle (`DatabaseManager`), safe redacted error classification, and repositories.
+- **`apps/api/src/psychobos/rag`** owns loading, chunking, citation validation, prompt-injection hardening, `MilvusStore` (Zilliz Cloud), and Gemini factories.
+- **`apps/api/migrations`** holds Alembic migrations targeting `DATABASE_URL_DIRECT` only.
+- **`apps/api/src/psychobos/cli`** preserves existing CLI commands plus `psychobos db backfill`.
 
-## Known Limitations (Current Milestone)
+## `DEFAULT_SCORE_THRESHOLD` Behavior
 
-1. **No authentication / multi-tenant isolation:** `doc_id` is derived globally from `sha256(file_bytes)`. See [ADR 0003](../decisions/0003-document-identity-multitenancy.md) for the required user-scoped identity and mandatory Qdrant filter changes.
-2. **No relational database:** Document listing scrolls Qdrant payloads in memory (`O(total_chunks)`). Conversations are stored in browser memory only.
-3. **Citation validation limits:** Numeric citations `[n]` are extracted and validated against retrieved source indices (`cited`, `uncited`, `no_sources`, `invalid_citations`). This guarantees cited links point to real retrieved chunks, **not** semantic entailment (i.e., it verifies index validity, not whether the model faithfully summarized the excerpt).
-4. **Prompt-injection hardening limits:** `<retrieved_documents>` XML delimiters, tag neutralization, and explicit system rules reduce indirect prompt injection risk, but **no prompt-level defense eliminates prompt injection completely**. Do not grant untrusted RAG chains sensitive tool access or pass secrets into prompt context.
-5. **Synchronous ingestion & non-transactional overwrite:** Uploads run in a single HTTP request (risking serverless timeouts on large PDFs). `overwrite=True` upserts before deleting stale chunks to avoid wiping data on early failure, though remote multi-batch failures can still leave mixed versions until versioned pointers are introduced.
+- When `DEFAULT_SCORE_THRESHOLD=` is empty in `.env`, `Settings` normalizes it to `None`.
+- When `None`, `MilvusStore` applies **no** additional similarity-score cutoff; result count is bounded by `DEFAULT_TOP_K` (default `5`).
+- Milvus `COSINE` returns higher scores for more similar vectors, so an explicit threshold filters out hits where `score < score_threshold`.
+
+## Known Limitations
+
+1. **No authentication / multi-tenant isolation:** Single-tenant only (see [ADR 0003](../decisions/0003-document-identity-multitenancy.md)).
+2. **No cross-system atomicity:** PostgreSQL and Zilliz Cloud are updated sequentially with explicit state tracking (`pending`/`processing`/`indexed`/`failed`/`deleting`).
+3. **No raw file object storage / async worker yet:** Original PDF/TXT/MD binaries are not stored in PostgreSQL or R2 yet; ingestion runs synchronously.
+4. **Prompt-injection & citation caveats:** Delimiter hardening reduces injection risk without eliminating it. Citation validation verifies index mapping, not semantic entailment.

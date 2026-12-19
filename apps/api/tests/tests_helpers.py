@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import json
 import math
 from collections.abc import Iterator
 from typing import Any
@@ -86,3 +87,139 @@ class FakeChatModel(BaseChatModel):
                 ),
             )
             yield ChatGenerationChunk(message=chunk)
+
+
+class _FakeSchema:
+    def __init__(self) -> None:
+        self.fields: list[dict[str, Any]] = []
+
+    def add_field(self, field_name: str, datatype: Any, **kwargs: Any) -> None:
+        params: dict[str, Any] = {}
+        if "dim" in kwargs:
+            params["dim"] = kwargs["dim"]
+        self.fields.append({"name": field_name, "type": datatype, "params": params})
+
+
+class _FakeIndexParams:
+    def __init__(self) -> None:
+        self.indexes: list[dict[str, Any]] = []
+
+    def add_index(self, **kwargs: Any) -> None:
+        self.indexes.append(kwargs)
+
+
+class FakeMilvusClient:
+    """In-memory fake matching the pymilvus.MilvusClient API used by MilvusStore."""
+
+    def __init__(self) -> None:
+        self.collections: dict[str, dict[str, Any]] = {}
+        self.rows: dict[str, dict[str, dict[str, Any]]] = {}
+        self.closed = False
+
+    def has_collection(self, collection_name: str) -> bool:
+        return collection_name in self.collections
+
+    def create_schema(
+        self,
+        auto_id: bool = False,
+        enable_dynamic_field: bool = True,
+    ) -> _FakeSchema:
+        return _FakeSchema()
+
+    def prepare_index_params(self) -> _FakeIndexParams:
+        return _FakeIndexParams()
+
+    def create_collection(
+        self,
+        collection_name: str,
+        schema: _FakeSchema,
+        index_params: _FakeIndexParams,
+    ) -> None:
+        self.collections[collection_name] = {
+            "fields": schema.fields,
+            "indexes": index_params.indexes,
+        }
+        self.rows[collection_name] = {}
+
+    def describe_collection(self, collection_name: str) -> dict[str, Any]:
+        return self.collections[collection_name]
+
+    def upsert(self, collection_name: str, data: list[dict[str, Any]]) -> None:
+        bucket = self.rows[collection_name]
+        for row in data:
+            bucket[row["id"]] = dict(row)
+
+    def get_collection_stats(self, collection_name: str) -> dict[str, int]:
+        return {"row_count": len(self.rows.get(collection_name, {}))}
+
+    def _matches(self, row: dict[str, Any], expr: str) -> bool:
+        if not expr:
+            return True
+        if 'doc_id == "' in expr:
+            target = expr.split('doc_id == "', 1)[1].split('"', 1)[0]
+            if row.get("doc_id") != target:
+                return False
+        if "doc_id in [" in expr:
+            raw_list = expr.split("doc_id in [", 1)[1].split("]", 1)[0]
+            wanted_ids = set(json.loads(f"[{raw_list}]"))
+            if row.get("doc_id") not in wanted_ids:
+                return False
+        if "json_contains_any(tags," in expr:
+            raw = expr.split("json_contains_any(tags,", 1)[1].split(")", 1)[0].strip()
+            wanted = set(json.loads(raw))
+            if not (wanted & set(row.get("tags") or [])):
+                return False
+        return True
+
+    def query(
+        self,
+        collection_name: str,
+        filter: str = "",
+        output_fields: list[str] | None = None,
+        limit: int = 100,
+    ) -> list[dict[str, Any]]:
+        matched = [
+            row
+            for row in self.rows.get(collection_name, {}).values()
+            if self._matches(row, filter)
+        ]
+        return matched[:limit]
+
+    def search(
+        self,
+        collection_name: str,
+        data: list[list[float]],
+        limit: int = 5,
+        output_fields: list[str] | None = None,
+        filter: str = "",
+    ) -> list[list[dict[str, Any]]]:
+        qvec = data[0]
+        scored: list[dict[str, Any]] = []
+        for row in self.rows.get(collection_name, {}).values():
+            if not self._matches(row, filter):
+                continue
+            rvec = row["vector"]
+            dot = sum(a * b for a, b in zip(qvec, rvec, strict=True))
+            denom = math.sqrt(sum(a * a for a in qvec)) * math.sqrt(sum(b * b for b in rvec))
+            cosine = dot / denom if denom > 0 else 0.0
+            scored.append({"id": row["id"], "distance": cosine, "entity": row})
+        scored.sort(key=lambda h: h["distance"], reverse=True)
+        return [scored[:limit]]
+
+    def delete(
+        self,
+        collection_name: str,
+        ids: list[str] | None = None,
+        filter: str = "",
+    ) -> None:
+        bucket = self.rows.get(collection_name, {})
+        if ids is not None:
+            for pid in ids:
+                bucket.pop(pid, None)
+            return
+        to_delete = [pid for pid, row in bucket.items() if self._matches(row, filter)]
+        for pid in to_delete:
+            bucket.pop(pid, None)
+
+    def close(self) -> None:
+        self.closed = True

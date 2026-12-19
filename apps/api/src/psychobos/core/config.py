@@ -3,15 +3,29 @@
 from __future__ import annotations
 
 from functools import lru_cache
-from typing import Literal
+from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 from pydantic import Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
-QdrantMode = Literal["memory", "local", "server"]
-VectorStoreProvider = Literal["qdrant", "milvus"]
+_PLACEHOLDER_MARKERS = ("your_", "paste_", "placeholder", "user:password@")
 
-_PLACEHOLDER_MARKERS = ("your_", "paste_", "placeholder")
+
+def normalize_postgres_url(url: str) -> str:
+    """Normalize a Neon PostgreSQL URL for SQLAlchemy 2.x + Psycopg 3."""
+    cleaned = url.strip()
+    if cleaned.startswith("postgres://"):
+        cleaned = "postgresql+psycopg://" + cleaned[len("postgres://") :]
+    elif cleaned.startswith("postgresql://"):
+        cleaned = "postgresql+psycopg://" + cleaned[len("postgresql://") :]
+
+    parts = urlsplit(cleaned)
+    if parts.scheme.startswith("postgresql"):
+        query = dict(parse_qsl(parts.query, keep_blank_values=True))
+        if "sslmode" not in query and "neon.tech" in parts.netloc:
+            query["sslmode"] = "require"
+        cleaned = urlunsplit(parts._replace(query=urlencode(query)))
+    return cleaned
 
 
 def is_configured_value(value: str | None) -> bool:
@@ -32,21 +46,14 @@ class Settings(BaseSettings):
         case_sensitive=False,
     )
 
-    # Vector store selection (defaults to qdrant for backward compatibility)
-    vector_store_provider: VectorStoreProvider = "qdrant"
+    # Neon PostgreSQL
+    database_url: str | None = None
+    database_url_direct: str | None = None
 
-    # Zilliz Cloud / Milvus (used when VECTOR_STORE_PROVIDER=milvus)
-    zilliz_cluster_name: str | None = None
+    # Zilliz Cloud (Milvus)
     zilliz_cloud_uri: str | None = None
     zilliz_cloud_token: str | None = None
     milvus_collection_name: str = "psychobos_documents"
-
-    # Qdrant (used when VECTOR_STORE_PROVIDER=qdrant)
-    qdrant_mode: QdrantMode = "local"
-    qdrant_path: str = "./data/qdrant"
-    qdrant_url: str = "http://localhost:6333"
-    qdrant_api_key: str | None = None
-    qdrant_collection: str = "psychobos_docs"
 
     # Gemini
     google_api_key: str | None = None
@@ -67,11 +74,11 @@ class Settings(BaseSettings):
     )
 
     @field_validator(
-        "qdrant_api_key",
         "google_api_key",
-        "zilliz_cluster_name",
         "zilliz_cloud_uri",
         "zilliz_cloud_token",
+        "database_url",
+        "database_url_direct",
         "default_score_threshold",
         mode="before",
     )
@@ -95,16 +102,14 @@ class Settings(BaseSettings):
         return self.max_upload_mb * 1024 * 1024
 
     @property
-    def active_collection(self) -> str:
-        if self.vector_store_provider == "milvus":
-            return self.milvus_collection_name
-        return self.qdrant_collection
-
-    @property
     def gemini_configured(self) -> bool:
         return is_configured_value(self.google_api_key) and is_configured_value(
             self.gemini_chat_model
         )
+
+    @property
+    def database_configured(self) -> bool:
+        return is_configured_value(self.database_url)
 
 
 @lru_cache(maxsize=1)

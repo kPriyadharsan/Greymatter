@@ -14,7 +14,7 @@ from langchain_core.outputs import ChatGeneration, ChatResult
 from psychobos.core.config import Settings
 from psychobos.rag import IngestionError, RAGService
 from psychobos.rag.prompts import SYSTEM_PROMPT, format_context, sanitize_question
-from tests_helpers import DeterministicEmbeddings
+from tests_helpers import DeterministicEmbeddings, FakeMilvusClient
 
 
 class _CapturingChatModel(BaseChatModel):
@@ -79,6 +79,7 @@ def test_service_wraps_adversarial_document_and_rejects_blank_query(
     llm = _CapturingChatModel()
     rag = RAGService(
         test_settings,
+        milvus_client=FakeMilvusClient(),
         embeddings=DeterministicEmbeddings(test_settings.gemini_embedding_dim),
         chat_model=llm,
     )

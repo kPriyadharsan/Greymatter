@@ -125,7 +125,7 @@ export function ChatComposer({
       </div>
 
       <p className="text-[11px] text-[var(--text-muted)]">
-        Enter to send · Shift+Enter for new line · Conversations are held in browser memory only.
+        Enter to send · Shift+Enter for new line · Conversations are persisted in PostgreSQL.
       </p>
     </form>
   );

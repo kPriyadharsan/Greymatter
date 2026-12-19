@@ -59,12 +59,27 @@ export function DocumentTable({ documents, onDelete, compact = false }: Document
                       <p className="truncate font-medium text-[var(--text)]" title={doc.filename}>
                         {doc.filename}
                       </p>
-                      <p
-                        className="font-mono text-[11px] text-[var(--text-muted)]"
-                        title={doc.doc_id}
-                      >
-                        {truncateId(doc.doc_id, 10)}
-                      </p>
+                      <div className="flex items-center gap-1.5">
+                        <p
+                          className="font-mono text-[11px] text-[var(--text-muted)]"
+                          title={doc.doc_id}
+                        >
+                          {truncateId(doc.doc_id, 10)}
+                        </p>
+                        {doc.status && doc.status !== "indexed" && (
+                          <Badge
+                            variant={
+                              doc.status === "failed"
+                                ? "danger"
+                                : doc.status === "deleting"
+                                  ? "warning"
+                                  : "neutral"
+                            }
+                          >
+                            {doc.status}
+                          </Badge>
+                        )}
+                      </div>
                     </div>
                   </div>
                 </td>
@@ -134,7 +149,7 @@ export function DocumentTable({ documents, onDelete, compact = false }: Document
         title="Delete document?"
         description={
           target
-            ? `This removes "${target.filename}" and all ${target.chunk_count} indexed vector chunk${target.chunk_count === 1 ? "" : "s"} from Qdrant. This cannot be undone.`
+            ? `This removes "${target.filename}" and all ${target.chunk_count} indexed vector chunk${target.chunk_count === 1 ? "" : "s"} from Zilliz Cloud. This cannot be undone.`
             : undefined
         }
         onClose={() => !deleting && setTarget(null)}

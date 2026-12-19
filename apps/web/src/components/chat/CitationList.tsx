@@ -63,7 +63,7 @@ export function CitationList({
               title={
                 isCited
                   ? "Cited in answer — click to inspect excerpt"
-                  : "Retrieved from Qdrant (not explicitly cited in answer)"
+                  : "Retrieved from Zilliz Cloud (not explicitly cited in answer)"
               }
             >
               {isCited && <Check className="h-3 w-3 shrink-0 text-[var(--brand)]" />}

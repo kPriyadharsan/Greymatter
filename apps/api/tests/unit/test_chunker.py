@@ -18,7 +18,7 @@ def test_deterministic_ids() -> None:
 
 
 def test_chunk_documents_metadata_and_tags() -> None:
-    text = ("Paragraph one about Qdrant vector storage. " * 6) + "\n\n" + (
+    text = ("Paragraph one about Zilliz Cloud vector storage. " * 6) + "\n\n" + (
         "Paragraph two about Gemini embeddings. " * 6
     )
     docs = [Document(page_content=text, metadata={"page": 1})]

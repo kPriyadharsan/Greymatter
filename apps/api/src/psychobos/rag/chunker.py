@@ -17,7 +17,7 @@ def make_doc_id(content_hash: str) -> str:
 
 
 def make_chunk_id(doc_id: str, chunk_index: int) -> str:
-    """Derive a deterministic Qdrant point ID for a chunk."""
+    """Derive a deterministic Milvus primary key for a chunk."""
     return str(uuid.uuid5(_ID_NAMESPACE, f"chunk:{doc_id}:{chunk_index}"))
 
 

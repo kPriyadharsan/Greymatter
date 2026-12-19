@@ -12,7 +12,6 @@ from langchain_core.documents import Document
 from langchain_core.embeddings import Embeddings
 from langchain_core.language_models.chat_models import BaseChatModel
 from langchain_core.messages import BaseMessage
-from qdrant_client import QdrantClient
 
 from psychobos.core.config import Settings
 from psychobos.rag.chunker import chunk_documents, make_doc_id
@@ -41,8 +40,6 @@ from psychobos.rag.models import (
 )
 from psychobos.rag.prompts import RAG_PROMPT, format_context, sanitize_question
 from psychobos.rag.providers import build_chat_model, build_embeddings
-from psychobos.rag.store_protocol import VectorStoreProtocol
-from psychobos.rag.vectorstore import QdrantStore
 
 
 def _extract_text(content: Any) -> str:
@@ -110,8 +107,8 @@ class RAGService:
         self,
         settings: Settings,
         *,
-        vector_store: VectorStoreProtocol | None = None,
-        qdrant_client: QdrantClient | None = None,
+        store: MilvusStore | None = None,
+        milvus_client: Any | None = None,
         embeddings: Embeddings | None = None,
         chat_model: BaseChatModel | None = None,
         embeddings_factory: Callable[[], Embeddings] | None = None,
@@ -121,21 +118,12 @@ class RAGService:
         self._embeddings_factory = embeddings_factory or (lambda: build_embeddings(settings))
         self._chat_model_factory = chat_model_factory or (lambda: build_chat_model(settings))
         self._chat_model = chat_model
-        if vector_store is not None:
-            self._store: VectorStoreProtocol = vector_store
-        elif settings.vector_store_provider == "milvus":
-            self._store = MilvusStore(
-                settings,
-                embeddings=embeddings,
-                embeddings_factory=self._embeddings_factory,
-            )
-        else:
-            self._store = QdrantStore(
-                settings,
-                client=qdrant_client,
-                embeddings=embeddings,
-                embeddings_factory=self._embeddings_factory,
-            )
+        self._store: MilvusStore = store or MilvusStore(
+            settings,
+            client=milvus_client,
+            embeddings=embeddings,
+            embeddings_factory=self._embeddings_factory,
+        )
 
     @property
     def settings(self) -> Settings:
@@ -147,18 +135,17 @@ class RAGService:
         return self._chat_model
 
     def health(self) -> HealthStatus:
-        """Inspect active vector store connectivity and report safe configuration."""
-        provider = self._settings.vector_store_provider
-        mode = "zilliz-cloud" if provider == "milvus" else self._settings.qdrant_mode
+        """Inspect Zilliz Cloud connectivity and report safe configuration."""
         try:
             self._store.ensure_collection()
             points_count = self._store.count_points()
+            vector_dim = self._store.get_vector_dim()
             return HealthStatus(
                 status="ok",
-                vector_store_provider=provider,
-                qdrant_mode=mode,
+                provider="Zilliz Cloud",
                 collection=self._store.collection_name,
-                qdrant_ready=True,
+                ready=True,
+                vector_dim=vector_dim,
                 points_count=points_count,
                 chat_model=self._settings.gemini_chat_model or "<unset>",
                 embedding_model=self._settings.gemini_embedding_model,
@@ -168,10 +155,10 @@ class RAGService:
         except (VectorStoreError, ConfigurationError) as exc:
             return HealthStatus(
                 status="degraded",
-                vector_store_provider=provider,
-                qdrant_mode=mode,
+                provider="Zilliz Cloud",
                 collection=self._store.collection_name,
-                qdrant_ready=False,
+                ready=False,
+                vector_dim=None,
                 points_count=None,
                 chat_model=self._settings.gemini_chat_model or "<unset>",
                 embedding_model=self._settings.gemini_embedding_model,
@@ -287,7 +274,7 @@ class RAGService:
             )
 
         # Build and upsert chunks BEFORE removing stale trailing points so an
-        # embedding or Qdrant failure never destroys a previously indexed document.
+        # embedding or Milvus failure never destroys a previously indexed document.
         ingested_at = datetime.now(UTC)
         chunks, chunk_ids = chunk_documents(
             docs,
@@ -340,7 +327,7 @@ class RAGService:
         return summary
 
     def delete_document(self, doc_id: str) -> DeleteDocumentResult:
-        """Delete a document and all of its vectors from Qdrant."""
+        """Delete a document and all of its vectors from Zilliz Cloud."""
         deleted = self._store.delete_document(doc_id)
         if deleted == 0:
             raise DocumentNotFoundError(f"Document '{doc_id}' not found.")
@@ -519,5 +506,5 @@ class RAGService:
         }
 
     def close(self) -> None:
-        """Release underlying Qdrant client resources."""
+        """Release underlying Milvus client resources."""
         self._store.close()

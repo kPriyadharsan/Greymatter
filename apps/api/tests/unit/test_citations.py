@@ -17,7 +17,7 @@ from psychobos.rag import (
     extract_citation_indices,
     validate_citations,
 )
-from tests_helpers import DeterministicEmbeddings
+from tests_helpers import DeterministicEmbeddings, FakeMilvusClient
 
 
 def _sample_sources() -> list[SourceCitation]:
@@ -136,6 +136,7 @@ def test_empty_retrieval_skips_llm(test_settings: Settings) -> None:
     llm = _ScriptedChatModel(reply="Should never be called [1].")
     rag = RAGService(
         test_settings,
+        milvus_client=FakeMilvusClient(),
         embeddings=DeterministicEmbeddings(test_settings.gemini_embedding_dim),
         chat_model=llm,
     )
@@ -159,6 +160,7 @@ def test_stream_done_validates_citations(test_settings: Settings) -> None:
     llm = _ScriptedChatModel(reply="Answer backed by [1] and hallucinated [9].")
     rag = RAGService(
         test_settings,
+        milvus_client=FakeMilvusClient(),
         embeddings=DeterministicEmbeddings(test_settings.gemini_embedding_dim),
         chat_model=llm,
     )

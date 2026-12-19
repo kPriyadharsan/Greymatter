@@ -1,4 +1,4 @@
-"""Zilliz Cloud / Milvus adapter implementing VectorStoreProtocol via pymilvus."""
+"""Zilliz Cloud (Milvus) vector store backed by pymilvus.MilvusClient."""
 
 from __future__ import annotations
 
@@ -86,10 +86,11 @@ def create_milvus_client(settings: Settings) -> MilvusClient:
         return MilvusClient(
             uri=settings.zilliz_cloud_uri.strip(),
             token=settings.zilliz_cloud_token.strip(),
+            timeout=30,
         )
     except Exception as exc:
         raise VectorStoreError(
-            f"Failed to connect to Zilliz Cloud / Milvus: {type(exc).__name__}"
+            f"Failed to connect to Zilliz Cloud (Milvus): {type(exc).__name__}"
         ) from exc
 
 
@@ -124,6 +125,21 @@ class MilvusStore:
                 raise VectorStoreError("No embeddings provider configured.")
             self._embeddings = self._embeddings_factory()
         return self._embeddings
+
+    def get_vector_dim(self) -> int | None:
+        """Return the active collection's configured vector dimension, if available."""
+        client = self._get_client()
+        try:
+            if not client.has_collection(collection_name=self.collection_name):
+                return None
+            info = client.describe_collection(collection_name=self.collection_name)
+            for field in info.get("fields", []):
+                if field.get("name") == "vector":
+                    dim = field.get("params", {}).get("dim")
+                    return int(dim) if dim is not None else None
+        except Exception:
+            return None
+        return None
 
     def ensure_collection(self) -> None:
         """Create the collection if missing and verify vector dimension compatibility."""
@@ -229,6 +245,11 @@ class MilvusStore:
 
         rows: list[dict[str, Any]] = []
         for point_id, doc, vector in zip(ids, docs, vectors, strict=True):
+            if len(doc.page_content.encode("utf-8")) > 65535:
+                raise VectorStoreError(
+                    "Chunk text exceeds Milvus VARCHAR max length of 65,535 bytes. "
+                    "Reduce CHUNK_SIZE in configuration."
+                )
             meta = doc.metadata or {}
             rows.append(
                 {
@@ -442,6 +463,55 @@ class MilvusStore:
         except Exception as exc:
             raise VectorStoreError(
                 f"Failed to delete document '{doc_id}' in Milvus: {exc}"
+            ) from exc
+
+    def iter_all_documents(self, *, page_size: int = 500) -> list[DocumentSummary]:
+        """Paginate through all Milvus chunks to reconstruct document summaries for backfill."""
+        client = self._get_client()
+        try:
+            if not client.has_collection(collection_name=self.collection_name):
+                return []
+
+            docs_map: dict[str, DocumentSummary] = {}
+            offset = 0
+            while True:
+                rows = client.query(
+                    collection_name=self.collection_name,
+                    filter="",
+                    output_fields=_OUTPUT_FIELDS,
+                    limit=page_size,
+                    offset=offset,
+                )
+                if not rows:
+                    break
+                for row in rows:
+                    doc_id = row.get("doc_id")
+                    if not doc_id:
+                        continue
+                    key = str(doc_id)
+                    existing = docs_map.get(key)
+                    if existing is None:
+                        docs_map[key] = DocumentSummary(
+                            doc_id=key,
+                            filename=str(row.get("filename", "unknown")),
+                            file_type=str(row.get("file_type", "unknown")),
+                            content_hash=str(row.get("content_hash", "")),
+                            source=str(row.get("source", "")),
+                            chunk_count=1,
+                            page_count=row.get("page_count"),
+                            tags=list(row.get("tags") or []),
+                            ingested_at=_parse_timestamp(row.get("ingested_at")),
+                            status="indexed",
+                        )
+                    else:
+                        existing.chunk_count += 1
+                if len(rows) < page_size:
+                    break
+                offset += len(rows)
+            return list(docs_map.values())
+        except Exception as exc:
+            raise VectorStoreError(
+                f"Failed to scan Milvus metadata for backfill: {exc}"
             ) from exc
 
     def close(self) -> None:

@@ -37,7 +37,7 @@ export function KnowledgeBasePage({ onMutated }: KnowledgeBasePageProps) {
           <h2 className="text-sm font-semibold text-[var(--text)]">Upload &amp; index</h2>
           <p className="mt-0.5 text-xs text-[var(--text-muted)]">
             Files are validated, chunked, embedded with Gemini, and upserted synchronously into
-            Qdrant.
+            Zilliz Cloud.
           </p>
         </div>
         <FileDropzone onUploaded={handleUploaded} />
@@ -54,7 +54,7 @@ export function KnowledgeBasePage({ onMutated }: KnowledgeBasePageProps) {
               )}
             </h2>
             <p className="text-xs text-[var(--text-muted)]">
-              Every document listed here is stored and searchable in Qdrant.
+              Document metadata is stored in PostgreSQL; vectors are indexed in Zilliz Cloud.
             </p>
           </div>
 

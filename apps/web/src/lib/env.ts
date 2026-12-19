@@ -1,6 +1,6 @@
 /**
  * Centralized frontend environment helpers.
- * Never store backend secrets (Gemini / Qdrant API keys) in `VITE_*` variables.
+ * Never store backend secrets (Gemini / Zilliz Cloud API keys) in `VITE_*` variables.
  */
 
 const rawBaseUrl = (import.meta.env.VITE_API_BASE_URL as string | undefined) ?? "";

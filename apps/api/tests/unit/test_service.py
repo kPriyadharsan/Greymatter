@@ -8,20 +8,20 @@ from psychobos.rag import DocumentNotFoundError, QueryFilters, RAGService
 
 
 def test_ingest_skip_duplicate_and_overwrite(rag_service: RAGService) -> None:
-    content = b"Qdrant local disk mode locks the storage path for a single process."
-    first = rag_service.ingest_bytes(content, filename="qdrant.txt", tags=["db"])
+    content = b"Zilliz Cloud stores document chunks as dense vectors."
+    first = rag_service.ingest_bytes(content, filename="zilliz.txt", tags=["db"])
     assert first.status == "indexed"
     assert first.chunk_count >= 1
     assert first.content_hash.startswith("sha256:")
 
-    second = rag_service.ingest_bytes(content, filename="qdrant.txt", tags=["db"])
+    second = rag_service.ingest_bytes(content, filename="zilliz.txt", tags=["db"])
     assert second.status == "skipped"
     assert second.doc_id == first.doc_id
     assert second.content_hash == first.content_hash
 
     third = rag_service.ingest_bytes(
         content,
-        filename="qdrant.txt",
+        filename="zilliz.txt",
         tags=["db", "updated"],
         overwrite=True,
     )

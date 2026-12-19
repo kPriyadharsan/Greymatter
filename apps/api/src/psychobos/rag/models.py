@@ -22,6 +22,10 @@ class DocumentSummary(BaseModel):
     page_count: int | None = None
     tags: list[str] = Field(default_factory=list)
     ingested_at: datetime
+    status: str = "indexed"
+    file_size_bytes: int | None = None
+    active_version_id: str | None = None
+    last_error: str | None = None
 
 
 class DocumentListResult(BaseModel):
@@ -100,13 +104,13 @@ class QueryResult(BaseModel):
 
 
 class HealthStatus(BaseModel):
-    """Vector store and model configuration status (never includes secrets)."""
+    """Zilliz Cloud and Gemini configuration status (never includes secrets)."""
 
     status: Literal["ok", "degraded"]
-    vector_store_provider: str = "qdrant"
-    qdrant_mode: str
+    provider: str = "Zilliz Cloud"
     collection: str
-    qdrant_ready: bool
+    ready: bool
+    vector_dim: int | None = None
     points_count: int | None = None
     chat_model: str
     embedding_model: str

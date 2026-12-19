@@ -15,6 +15,7 @@ from psychobos.rag import (
     UnsupportedFileTypeError,
     VectorStoreError,
 )
+from psychobos.rag.exceptions import DatabaseError
 
 _STATUS_MAP: list[tuple[type[RAGError], int]] = [
     (UnsupportedFileTypeError, 415),
@@ -28,6 +29,8 @@ _STATUS_MAP: list[tuple[type[RAGError], int]] = [
 
 
 def _status_for_error(exc: RAGError) -> int:
+    if isinstance(exc, DatabaseError):
+        return 409 if exc.code == "CONSTRAINT_VIOLATION" else 503
     for err_cls, status_code in _STATUS_MAP:
         if isinstance(exc, err_cls):
             return status_code

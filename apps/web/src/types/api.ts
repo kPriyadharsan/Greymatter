@@ -13,11 +13,20 @@ export interface ApiErrorEnvelope {
   error: ApiErrorBody;
 }
 
-export interface QdrantHealth {
-  mode: string;
+export interface VectorDbHealth {
+  provider: string;
   collection: string;
   ready: boolean;
+  vector_dim: number | null;
   points_count: number | null;
+  detail: string | null;
+}
+
+export interface DatabaseHealth {
+  provider: string;
+  ready: boolean;
+  migrations_ready: boolean;
+  server_version: string | null;
   detail: string | null;
 }
 
@@ -29,7 +38,9 @@ export interface ModelsHealth {
 
 export interface HealthResponse {
   status: "ok" | "degraded";
-  qdrant: QdrantHealth;
+  gemini_configured: boolean;
+  vector_db: VectorDbHealth;
+  database: DatabaseHealth;
   models: ModelsHealth;
 }
 
@@ -43,6 +54,10 @@ export interface DocumentSummary {
   page_count: number | null;
   tags: string[];
   ingested_at: string;
+  status?: string;
+  file_size_bytes?: number | null;
+  active_version_id?: string | null;
+  last_error?: string | null;
 }
 
 export interface DocumentUploadResponse {
@@ -76,6 +91,7 @@ export interface QueryFilters {
 
 export interface QueryRequest {
   question: string;
+  conversation_id?: string;
   top_k?: number;
   score_threshold?: number;
   filters?: QueryFilters;
@@ -108,6 +124,7 @@ export interface QueryResponse {
   invalid_citation_indices: number[];
   citation_status: CitationStatus;
   citation_warning: string | null;
+  conversation_id?: string | null;
   model: string;
   usage: TokenUsage;
   latency_ms: number;
@@ -117,10 +134,49 @@ export interface StreamDonePayload {
   model: string;
   usage: TokenUsage;
   latency_ms: number;
+  conversation_id?: string;
   cited_indices?: number[];
   invalid_citation_indices?: number[];
   citation_status?: CitationStatus;
   citation_warning?: string | null;
+}
+
+export interface ConversationSummary {
+  id: string;
+  title: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface ConversationListResponse {
+  items: ConversationSummary[];
+  total: number;
+  limit: number;
+  offset: number;
+}
+
+export interface PersistedMessage {
+  id: string;
+  conversation_id: string;
+  sequence: number;
+  role: "user" | "assistant";
+  content: string;
+  status: "complete" | "interrupted" | "failed";
+  citations: SourceCitation[];
+  model: string | null;
+  citation_status: CitationStatus | null;
+  citation_warning: string | null;
+  latency_ms: number | null;
+  created_at: string;
+}
+
+export interface ConversationDetail extends ConversationSummary {
+  messages: PersistedMessage[];
+}
+
+export interface DeleteConversationResponse {
+  id: string;
+  deleted: boolean;
 }
 
 export interface StreamErrorPayload {

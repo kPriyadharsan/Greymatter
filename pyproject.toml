@@ -1,7 +1,7 @@
 [project]
 name = "psychobos"
 version = "0.1.0"
-description = "Layered RAG service built with FastAPI, LangChain, Qdrant, and Gemini."
+description = "Layered RAG service built with FastAPI, LangChain, Zilliz Cloud (Milvus), and Gemini."
 readme = "README.md"
 requires-python = ">=3.12,<3.13"
 dependencies = [
@@ -11,10 +11,11 @@ dependencies = [
     "pydantic-settings>=2.7.0",
     "langchain-core>=0.3.0",
     "langchain-text-splitters>=0.3.0",
-    "langchain-qdrant>=0.2.0",
     "langchain-google-genai>=2.0.0",
-    "qdrant-client>=1.13.0",
     "pymilvus>=2.5.0",
+    "sqlalchemy[asyncio]>=2.0.36",
+    "alembic>=1.14.0",
+    "psycopg[binary]>=3.2.3",
     "pypdf>=5.1.0",
     "typer>=0.15.0",
 ]
@@ -34,6 +35,7 @@ dev = [
     "pytest>=8.3.0",
     "pytest-asyncio>=0.25.0",
     "httpx>=0.28.0",
+    "aiosqlite>=0.20.0",
     "ruff>=0.9.0",
 ]
 

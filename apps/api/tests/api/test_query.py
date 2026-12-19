@@ -8,7 +8,7 @@ from fastapi.testclient import TestClient
 def test_query_and_stream(api_client: TestClient) -> None:
     upload = api_client.post(
         "/api/v1/documents",
-        files={"file": ("rag.txt", b"Qdrant stores vectors with payload metadata.", "text/plain")},
+        files={"file": ("rag.txt", b"Zilliz Cloud stores vectors with metadata.", "text/plain")},
         data={"tags": '["vector-db"]'},
     )
     assert upload.status_code == 201
@@ -16,7 +16,7 @@ def test_query_and_stream(api_client: TestClient) -> None:
     resp = api_client.post(
         "/api/v1/query",
         json={
-            "question": "What does Qdrant store?",
+            "question": "What does Zilliz Cloud store?",
             "top_k": 3,
             "filters": {"tags": ["vector-db"]},
         },
@@ -36,7 +36,7 @@ def test_query_and_stream(api_client: TestClient) -> None:
     with api_client.stream(
         "POST",
         "/api/v1/query/stream",
-        json={"question": "What does Qdrant store?"},
+        json={"question": "What does Zilliz Cloud store?"},
     ) as stream_resp:
         assert stream_resp.status_code == 200
         assert stream_resp.headers["content-type"].startswith("text/event-stream")

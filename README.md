@@ -3,7 +3,7 @@
 Document intelligence and Retrieval-Augmented Generation (RAG) monorepo:
 
 ```text
-React + Vite (apps/web)  -->  FastAPI (apps/api)  -->  RAG Package  -->  LangChain  -->  Qdrant + Gemini
+React + Vite (apps/web)  -->  FastAPI (apps/api)  -->  RAG Package  -->  LangChain  -->  Zilliz Cloud + Gemini
 ```
 
 ## Monorepo Layout
@@ -18,11 +18,10 @@ psychobos/
 ├── docs/
 │   ├── architecture/   # System architecture and known limitations
 │   ├── api/            # REST & SSE API contract
-│   └── decisions/      # ADRs (monorepo layout, Vercel deployment)
+│   └── decisions/      # ADRs (monorepo, Vercel, multi-tenancy, Zilliz-only)
 ├── scripts/            # Local dev helper scripts
-├── docker-compose.yml  # Optional local Qdrant server mode
 ├── package.json        # Root npm workspace scripts
-├── pyproject.toml      # Root uv Python project configuration
+├── pyproject.toml      # Root uv Python project configuration (Python 3.12)
 ├── uv.lock             # Locked Python dependencies
 └── vercel.json         # Root Vercel SPA deployment config (apps/web)
 ```
@@ -30,8 +29,10 @@ psychobos/
 ## Local Development
 
 ### Prerequisites
-- Python 3.11+ (target 3.12; see implementation notes if running 3.14) and `uv`
+- Python **3.12** and `uv`
 - Node.js 20+ and `npm`
+- A **Zilliz Cloud** Free cluster (public endpoint URI + API token)
+- A **Google AI Studio** Gemini API key + active chat model ID
 
 ### 1. Install dependencies
 
@@ -42,20 +43,24 @@ npm install
 
 ### 2. Configure environment
 
-- **Backend:** Copy `.env.example` to `.env` and set `GOOGLE_API_KEY` and `GEMINI_CHAT_MODEL`.
-- **Frontend (optional for local dev):** Copy `apps/web/.env.example` to `apps/web/.env`. Leave `VITE_API_BASE_URL` empty locally to use the Vite dev proxy to `http://127.0.0.1:8000`.
+- **Backend:** Ensure `.env` (copied from `.env.example`) has:
+  - `GOOGLE_API_KEY`, `GEMINI_CHAT_MODEL`, `GEMINI_EMBEDDING_MODEL`, `GEMINI_EMBEDDING_DIM`
+  - `ZILLIZ_CLOUD_URI`, `ZILLIZ_CLOUD_TOKEN`, `MILVUS_COLLECTION_NAME`
+  - `DATABASE_URL` (Neon pooled URL) and `DATABASE_URL_DIRECT` (Neon direct URL)
 
-> Never put `GOOGLE_API_KEY` or `QDRANT_API_KEY` in `apps/web/.env` or any `VITE_*` variable.
-
-### 3. Optional: Qdrant via Docker Compose
-
-Required if you want concurrent access between the CLI and the API server:
+### 3. Run database migrations (Neon PostgreSQL)
 
 ```powershell
-docker compose up -d
+uv run alembic upgrade head
+uv run alembic current
+uv run alembic history
 ```
 
-Then set `QDRANT_MODE=server` in `.env`.
+*(Optional)* If Zilliz Cloud already contains indexed documents created before PostgreSQL was added, run the idempotent metadata backfill:
+
+```powershell
+uv run psychobos db backfill
+```
 
 ### 4. Run backend & frontend
 
@@ -69,7 +74,7 @@ npm run dev:web
 
 Or launch both windows via `./scripts/dev.ps1`.
 
-### 5. CLI commands
+### 4. CLI commands
 
 ```powershell
 uv run psychobos ingest ./docs --tag onboarding
@@ -81,9 +86,12 @@ uv run psychobos docs delete <doc_id>
 ## Verification Commands
 
 ```powershell
-# Backend
+# Backend offline tests & linting (uses FakeMilvusClient, zero cloud calls)
 uv run ruff check .
-uv run pytest -v
+uv run pytest apps/api/tests/unit apps/api/tests/api -v
+
+# Live Zilliz Cloud + Gemini integration tests (requires real values in .env)
+uv run pytest apps/api/tests/integration/test_live_zilliz.py -v -rs
 
 # Frontend
 npm run typecheck:web
@@ -97,3 +105,6 @@ npm run build:web
 - [REST API contract](docs/api/endpoints.md)
 - [ADR 0001: Monorepo structure](docs/decisions/0001-monorepo-structure.md)
 - [ADR 0002: Vercel deployment strategy](docs/decisions/0002-vercel-deployment.md)
+- [ADR 0003: Document identity & multi-tenancy](docs/decisions/0003-document-identity-multitenancy.md)
+- [ADR 0004: Zilliz-only vector storage](docs/decisions/0004-zilliz-only-storage.md)
+- [ADR 0005: Neon PostgreSQL persistence](docs/decisions/0005-neon-postgresql-persistence.md)

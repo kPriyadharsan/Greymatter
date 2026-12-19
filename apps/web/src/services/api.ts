@@ -6,6 +6,10 @@
 import { apiUrl } from "@/lib/env";
 import type {
   ApiErrorEnvelope,
+  ConversationDetail,
+  ConversationListResponse,
+  ConversationSummary,
+  DeleteConversationResponse,
   DeleteDocumentResponse,
   DocumentListResponse,
   DocumentSummary,
@@ -110,11 +114,11 @@ export async function fetchHealth(signal?: AbortSignal): Promise<HealthResponse>
     );
   }
 
-  // /health returns 503 with valid HealthResponse JSON when Qdrant is degraded.
+  // /health returns 503 with valid HealthResponse JSON when Zilliz Cloud is degraded.
   const text = await response.text();
   try {
     const parsed = JSON.parse(text) as HealthResponse;
-    if (parsed && typeof parsed.status === "string" && parsed.qdrant) {
+    if (parsed && typeof parsed.status === "string" && parsed.vector_db) {
       return parsed;
     }
   } catch {
@@ -149,6 +153,51 @@ export async function getDocument(docId: string): Promise<DocumentSummary> {
 export async function deleteDocument(docId: string): Promise<DeleteDocumentResponse> {
   return requestJson<DeleteDocumentResponse>(
     `/api/v1/documents/${encodeURIComponent(docId)}`,
+    { method: "DELETE" },
+  );
+}
+
+/** POST /api/v1/conversations */
+export async function createConversation(title?: string): Promise<ConversationSummary> {
+  return requestJson<ConversationSummary>("/api/v1/conversations", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(title ? { title } : {}),
+  });
+}
+
+/** GET /api/v1/conversations */
+export async function listConversations(params?: {
+  limit?: number;
+  offset?: number;
+  signal?: AbortSignal;
+}): Promise<ConversationListResponse> {
+  const qs = new URLSearchParams();
+  if (params?.limit != null) qs.set("limit", String(params.limit));
+  if (params?.offset != null) qs.set("offset", String(params.offset));
+  const suffix = qs.toString() ? `?${qs.toString()}` : "";
+  return requestJson<ConversationListResponse>(`/api/v1/conversations${suffix}`, {
+    signal: params?.signal,
+  });
+}
+
+/** GET /api/v1/conversations/{conversation_id} */
+export async function getConversation(
+  conversationId: string,
+  signal?: AbortSignal,
+): Promise<ConversationDetail> {
+  return requestJson<ConversationDetail>(
+    `/api/v1/conversations/${encodeURIComponent(conversationId)}`,
+    { signal },
+  );
+}
+
+/** DELETE /api/v1/conversations/{conversation_id} */
+export async function deleteConversation(
+  conversationId: string,
+): Promise<DeleteConversationResponse> {
+  return requestJson<DeleteConversationResponse>(
+    `/api/v1/conversations/${encodeURIComponent(conversationId)}`,
     { method: "DELETE" },
   );
 }

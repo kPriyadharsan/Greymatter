@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from datetime import datetime
 from typing import Any, Literal
+from uuid import UUID
 
 from pydantic import BaseModel, Field
 
@@ -18,11 +19,20 @@ class ErrorResponse(BaseModel):
     error: ErrorBody
 
 
-class QdrantHealth(BaseModel):
-    mode: str
+class VectorDbHealth(BaseModel):
+    provider: str
     collection: str
     ready: bool
+    vector_dim: int | None = None
     points_count: int | None = None
+    detail: str | None = None
+
+
+class DatabaseHealth(BaseModel):
+    provider: str = "PostgreSQL"
+    ready: bool
+    migrations_ready: bool
+    server_version: str | None = None
     detail: str | None = None
 
 
@@ -34,9 +44,9 @@ class ModelsHealth(BaseModel):
 
 class HealthResponse(BaseModel):
     status: Literal["ok", "degraded"]
-    vector_store_provider: str = "qdrant"
     gemini_configured: bool = False
-    qdrant: QdrantHealth
+    vector_db: VectorDbHealth
+    database: DatabaseHealth
     models: ModelsHealth
 
 
@@ -50,6 +60,10 @@ class DocumentSummaryResponse(BaseModel):
     page_count: int | None = None
     tags: list[str] = Field(default_factory=list)
     ingested_at: datetime
+    status: str = "indexed"
+    file_size_bytes: int | None = None
+    active_version_id: str | None = None
+    last_error: str | None = None
 
 
 class DocumentUploadResponse(BaseModel):
@@ -83,6 +97,7 @@ class QueryFiltersRequest(BaseModel):
 
 class QueryRequest(BaseModel):
     question: str = Field(min_length=1, max_length=4000)
+    conversation_id: UUID | None = None
     top_k: int | None = Field(default=None, gt=0, le=50)
     score_threshold: float | None = Field(default=None, ge=0.0, le=1.0)
     filters: QueryFiltersRequest | None = None
@@ -113,6 +128,53 @@ class QueryResponse(BaseModel):
     invalid_citation_indices: list[int] = Field(default_factory=list)
     citation_status: Literal["cited", "uncited", "no_sources", "invalid_citations"] = "no_sources"
     citation_warning: str | None = None
+    conversation_id: UUID | None = None
     model: str
     usage: TokenUsageResponse
     latency_ms: int
+
+
+class ConversationCreateRequest(BaseModel):
+    title: str | None = Field(default=None, max_length=200)
+
+
+class ConversationSummaryResponse(BaseModel):
+    id: UUID
+    title: str
+    created_at: datetime
+    updated_at: datetime
+
+
+class ConversationListResponse(BaseModel):
+    items: list[ConversationSummaryResponse]
+    total: int
+    limit: int
+    offset: int
+
+
+class MessageResponse(BaseModel):
+    id: UUID
+    conversation_id: UUID
+    sequence: int
+    role: Literal["user", "assistant"]
+    content: str
+    status: Literal["complete", "interrupted", "failed"]
+    citations: list[SourceCitationResponse] = Field(default_factory=list)
+    model: str | None = None
+    citation_status: str | None = None
+    citation_warning: str | None = None
+    latency_ms: int | None = None
+    created_at: datetime
+
+
+class ConversationDetailResponse(BaseModel):
+    id: UUID
+    title: str
+    created_at: datetime
+    updated_at: datetime
+    messages: list[MessageResponse] = Field(default_factory=list)
+
+
+class DeleteConversationResponse(BaseModel):
+    id: UUID
+    deleted: bool
