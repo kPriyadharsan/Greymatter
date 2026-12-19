@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { AlertCircle, BookOpen, RefreshCw, Search, Sparkles, Upload } from "lucide-react";
+import { AlertCircle, BookOpen, MessageSquare, RefreshCw, Search, Upload } from "lucide-react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { BookCoverCard, BookCoverSkeleton } from "@/components/documents/BookCoverCard";
 import { DocumentDetailDrawer } from "@/components/documents/DocumentDetailDrawer";
@@ -130,7 +130,7 @@ export function KnowledgeBasePage({ onMutated }: KnowledgeBasePageProps) {
               className="rounded-full border-[var(--ai-accent)]/30 bg-[var(--ai-soft)] px-4 text-[var(--ai-accent)] hover:border-[var(--ai-accent)]/60 hover:bg-[var(--ai-soft)]"
               onClick={() => navigate("/assistant")}
             >
-              <Sparkles className="h-3.5 w-3.5" />
+              <MessageSquare className="h-3.5 w-3.5" />
               Ask anything about your documents
             </Button>
           )}

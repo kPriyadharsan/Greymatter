@@ -1,8 +1,9 @@
 import { useEffect, useRef } from "react";
-import { Sparkles, Upload } from "lucide-react";
+import { Upload } from "lucide-react";
 import { Link, useSearchParams } from "react-router-dom";
 import { ChatComposer } from "@/components/chat/ChatComposer";
 import { MessageBubble } from "@/components/chat/MessageBubble";
+import { PsychobosLogo } from "@/components/layout/PsychobosLogo";
 import { Spinner } from "@/components/ui/Spinner";
 import { useAuth } from "@/contexts/AuthContext";
 import { useChat } from "@/contexts/ChatContext";
@@ -85,9 +86,7 @@ export function AssistantPage() {
           </div>
         ) : showEmptyChatCanvas ? (
           <div className="flex h-full flex-col items-center justify-center">
-            <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[var(--ai-soft)] text-[var(--ai-accent)]">
-              <Sparkles className="h-6 w-6" strokeWidth={1.75} />
-            </div>
+            <PsychobosLogo size="lg" className="h-14 w-14 opacity-90" />
 
             {libraryEmpty && (
               <div className="mt-4 flex flex-col items-center gap-2.5 text-center">

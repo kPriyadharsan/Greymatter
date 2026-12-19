@@ -1,4 +1,4 @@
-import { AlertCircle, Loader2, Sparkles } from "lucide-react";
+import { AlertCircle, Loader2, MessageSquare } from "lucide-react";
 import { cn, formatBytes } from "@/lib/format";
 import type { DocumentSummary } from "@/types/api";
 
@@ -194,7 +194,7 @@ export function BookCoverCard({ document: doc, onSelect, onAskAbout }: BookCover
           onClick={() => onAskAbout(doc)}
           className="inline-flex w-fit items-center gap-1 rounded-full px-2 py-1 text-[11px] font-medium text-[var(--ai-accent)] transition-colors hover:bg-[var(--ai-soft)]"
         >
-          <Sparkles className="h-3 w-3" />
+          <MessageSquare className="h-3 w-3" />
           Ask about this document
         </button>
       )}

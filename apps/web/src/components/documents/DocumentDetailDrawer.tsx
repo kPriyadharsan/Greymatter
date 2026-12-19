@@ -5,8 +5,8 @@ import {
   Clock,
   FileUp,
   Info,
+  MessageSquare,
   Save,
-  Sparkles,
   Trash2,
   X,
 } from "lucide-react";
@@ -226,7 +226,7 @@ export function DocumentDetailDrawer({
                     onAskAbout(doc);
                   }}
                 >
-                  <Sparkles className="h-3.5 w-3.5" />
+                  <MessageSquare className="h-3.5 w-3.5" />
                   Ask about this document
                 </Button>
               )}

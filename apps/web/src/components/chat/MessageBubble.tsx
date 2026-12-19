@@ -1,6 +1,7 @@
 import { Fragment, useState, type ReactNode } from "react";
-import { AlertCircle, AlertTriangle, Sparkles } from "lucide-react";
+import { AlertCircle, AlertTriangle } from "lucide-react";
 import { CitationList } from "@/components/chat/CitationList";
+import { PsychobosLogo } from "@/components/layout/PsychobosLogo";
 import type { ChatMessage } from "@/types/api";
 
 function renderInlineFormatting(
@@ -189,11 +190,9 @@ export function MessageBubble({
   return (
     <article className="border-b border-[var(--row-divider)] pb-6 last:border-b-0">
       <div className="mb-2.5 flex items-center gap-2">
-        <span className="flex h-6 w-6 items-center justify-center rounded-full bg-[var(--ai-soft)] text-[var(--ai-accent)]">
-          <Sparkles className="h-3.5 w-3.5" />
-        </span>
+        <PsychobosLogo size="sm" className="h-6 w-6" />
         <span className="text-[12px] font-semibold tracking-wide text-[var(--text-secondary)]">
-          Answer
+          PSYCHOBOS
         </span>
       </div>
 

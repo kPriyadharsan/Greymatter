@@ -4,8 +4,8 @@ import {
   FileCode2,
   FileText,
   FileType,
+  MessageSquare,
   RefreshCw,
-  Sparkles,
   Upload,
 } from "lucide-react";
 import { Link, useNavigate } from "react-router-dom";
@@ -106,7 +106,7 @@ export function DashboardPage() {
               navigate("/assistant");
             }}
           >
-            <Sparkles className="h-4 w-4" />
+            <MessageSquare className="h-4 w-4" />
             Ask anything
           </Button>
         </div>
