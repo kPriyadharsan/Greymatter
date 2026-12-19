@@ -6,6 +6,7 @@ import {
   FileUp,
   Info,
   Save,
+  Sparkles,
   Trash2,
   X,
 } from "lucide-react";
@@ -31,6 +32,7 @@ interface DocumentDetailDrawerProps {
   onUpdated: (updated: DocumentSummary) => void;
   onDeleted: (docId: string) => Promise<void>;
   onRequestVersionUpdate: (doc: DocumentSummary) => void;
+  onAskAbout?: (doc: DocumentSummary) => void;
 }
 
 export function DocumentDetailDrawer({
@@ -39,6 +41,7 @@ export function DocumentDetailDrawer({
   onUpdated,
   onDeleted,
   onRequestVersionUpdate,
+  onAskAbout,
 }: DocumentDetailDrawerProps) {
   const [title, setTitle] = useState(doc.title || doc.filename);
   const [author, setAuthor] = useState(doc.author ?? "");
@@ -212,18 +215,34 @@ export function DocumentDetailDrawer({
               </div>
             )}
 
-            <Button
-              variant="secondary"
-              size="sm"
-              className="w-full"
-              onClick={() => {
-                onClose();
-                onRequestVersionUpdate(doc);
-              }}
-            >
-              <FileUp className="h-3.5 w-3.5" />
-              Update with a new file version
-            </Button>
+            <div className="flex flex-col gap-2 sm:flex-row">
+              {onAskAbout && (doc.status === "indexed" || !doc.status) && (
+                <Button
+                  variant="primary"
+                  size="sm"
+                  className="flex-1 rounded-full bg-[var(--ai-accent)] text-white hover:bg-[var(--ai-accent)]/90"
+                  onClick={() => {
+                    onClose();
+                    onAskAbout(doc);
+                  }}
+                >
+                  <Sparkles className="h-3.5 w-3.5" />
+                  Ask about this document
+                </Button>
+              )}
+              <Button
+                variant="secondary"
+                size="sm"
+                className="flex-1 rounded-full"
+                onClick={() => {
+                  onClose();
+                  onRequestVersionUpdate(doc);
+                }}
+              >
+                <FileUp className="h-3.5 w-3.5" />
+                Update document
+              </Button>
+            </div>
           </div>
 
           {/* Metadata Edit Form (independent of reprocessing) */}

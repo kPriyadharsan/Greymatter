@@ -38,6 +38,7 @@ export function App() {
               element={<KnowledgeBasePage onMutated={() => void refreshHealth()} />}
             />
             <Route path="/assistant" element={<AssistantPage />} />
+            <Route path="/ask" element={<AssistantPage />} />
             <Route
               path="/settings"
               element={

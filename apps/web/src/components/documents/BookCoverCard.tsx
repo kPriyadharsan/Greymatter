@@ -1,5 +1,5 @@
-import { AlertCircle, Loader2 } from "lucide-react";
-import { cn } from "@/lib/format";
+import { AlertCircle, Loader2, Sparkles } from "lucide-react";
+import { cn, formatBytes } from "@/lib/format";
 import type { DocumentSummary } from "@/types/api";
 
 interface CoverTheme {
@@ -77,17 +77,19 @@ export function BookCoverSkeleton() {
 interface BookCoverCardProps {
   document: DocumentSummary;
   onSelect: (doc: DocumentSummary) => void;
+  onAskAbout?: (doc: DocumentSummary) => void;
 }
 
 /**
  * Flat 2D CSS-generated portrait 3:4 digital book cover.
  * Intentionally avoids 3D effects, perspective transforms, rotation, and external images.
  */
-export function BookCoverCard({ document: doc, onSelect }: BookCoverCardProps) {
+export function BookCoverCard({ document: doc, onSelect, onAskAbout }: BookCoverCardProps) {
   const theme = COVER_THEMES[hashString(doc.doc_id) % COVER_THEMES.length];
   const displayTitle = doc.title?.trim() || doc.filename;
   const isFailed = doc.status === "failed";
   const isProcessing = doc.status === "processing" || doc.status === "pending";
+  const isReady = doc.status === "indexed" || !doc.status;
   const versionBadge =
     doc.active_version_number != null
       ? `v${doc.active_version_number}`
@@ -96,89 +98,106 @@ export function BookCoverCard({ document: doc, onSelect }: BookCoverCardProps) {
         : null;
 
   return (
-    <button
-      type="button"
-      onClick={() => onSelect(doc)}
-      className="group flex w-full flex-col gap-2 text-left focus:outline-none"
-      aria-label={`Open ${displayTitle}`}
-    >
-      {/* Flat 2D portrait cover */}
-      <div
-        className={cn(
-          "relative flex aspect-[3/4] w-full flex-col justify-between overflow-hidden rounded-lg border border-black/15 p-3.5 transition-colors duration-150 group-hover:border-[var(--brand)] group-focus-visible:ring-2 group-focus-visible:ring-[var(--brand)]",
-          theme.surface,
-        )}
+    <div className="flex w-full flex-col gap-2">
+      <button
+        type="button"
+        onClick={() => onSelect(doc)}
+        className="group flex w-full flex-col gap-2 text-left focus:outline-none"
+        aria-label={`Open ${displayTitle}`}
       >
-        {/* Minimal flat geometric accent (no 3D, no gradients) */}
+        {/* Flat 2D portrait cover */}
         <div
-          aria-hidden="true"
           className={cn(
-            "pointer-events-none absolute -right-5 -bottom-5 h-24 w-24 rounded-full border-2",
-            theme.glyph,
+            "relative flex aspect-[3/4] w-full flex-col justify-between overflow-hidden rounded-[12px] border border-black/15 p-3.5 transition-colors duration-150 group-hover:border-[var(--brand)] group-focus-visible:ring-2 group-focus-visible:ring-[var(--brand)]",
+            theme.surface,
           )}
-        />
-        <div
-          aria-hidden="true"
-          className={cn("absolute left-0 top-0 h-full w-1", theme.accentBar)}
-        />
-
-        {/* Top row: Category pill & version */}
-        <div className="relative flex items-start justify-between gap-1.5 pl-1">
-          <span
+        >
+          <div
+            aria-hidden="true"
             className={cn(
-              "inline-flex max-w-[75%] truncate rounded px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wide",
-              theme.chipBg,
-              theme.chipText,
+              "pointer-events-none absolute -right-5 -bottom-5 h-24 w-24 rounded-full border-2",
+              theme.glyph,
             )}
-          >
-            {doc.category || "Other"}
-          </span>
-          {versionBadge && (
-            <span className="shrink-0 font-mono text-[10px] opacity-75">{versionBadge}</span>
-          )}
+          />
+          <div
+            aria-hidden="true"
+            className={cn("absolute left-0 top-0 h-full w-1", theme.accentBar)}
+          />
+
+          {/* Top row: Category pill & version */}
+          <div className="relative flex items-start justify-between gap-1.5 pl-1">
+            <span
+              className={cn(
+                "inline-flex max-w-[75%] truncate rounded px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wide",
+                theme.chipBg,
+                theme.chipText,
+              )}
+            >
+              {doc.category || "Other"}
+            </span>
+            {versionBadge && (
+              <span className="shrink-0 font-mono text-[10px] opacity-75">{versionBadge}</span>
+            )}
+          </div>
+
+          {/* Title & Subtitle */}
+          <div className="relative my-auto py-2 pl-1">
+            <p className="line-clamp-4 text-sm font-semibold leading-snug tracking-tight">
+              {displayTitle}
+            </p>
+            {doc.subtitle && (
+              <p className="mt-1 line-clamp-2 text-[11px] leading-snug opacity-70">
+                {doc.subtitle}
+              </p>
+            )}
+          </div>
+
+          {/* Bottom row: Author / Status */}
+          <div className="relative flex items-end justify-between gap-2 pl-1">
+            <span className="truncate text-[11px] opacity-80">
+              {doc.author || doc.file_type.toUpperCase()}
+            </span>
+            {isFailed && (
+              <span className="inline-flex shrink-0 items-center gap-0.5 rounded bg-red-500/20 px-1.5 py-0.5 text-[10px] font-medium text-red-200">
+                <AlertCircle className="h-2.5 w-2.5" />
+                Needs retry
+              </span>
+            )}
+            {isProcessing && (
+              <span className="inline-flex shrink-0 items-center gap-0.5 rounded bg-amber-500/20 px-1.5 py-0.5 text-[10px] font-medium text-amber-200">
+                <Loader2 className="h-2.5 w-2.5 animate-spin" />
+                Preparing
+              </span>
+            )}
+          </div>
         </div>
 
-        {/* Title & Author */}
-        <div className="relative my-auto py-2 pl-1">
-          <p className="line-clamp-4 text-sm font-semibold leading-snug tracking-tight">
+        {/* Concise caption below cover */}
+        <div className="min-w-0 px-0.5">
+          <p className="truncate text-[13px] font-medium text-[var(--text)] group-hover:text-[var(--brand)]">
             {displayTitle}
           </p>
-          {doc.subtitle && (
-            <p className="mt-1 line-clamp-2 text-[11px] leading-snug opacity-70">{doc.subtitle}</p>
-          )}
+          <p className="truncate text-[12px] text-[var(--text-secondary)]">
+            {doc.file_type.toUpperCase()}
+            {doc.file_size_bytes != null && doc.file_size_bytes > 0
+              ? ` · ${formatBytes(doc.file_size_bytes)}`
+              : ""}
+            {doc.chunk_count > 0 ? ` · ${doc.chunk_count} chunks` : ""}
+          </p>
         </div>
+      </button>
 
-        {/* Bottom row: Author / Status */}
-        <div className="relative flex items-end justify-between gap-2 pl-1">
-          <span className="truncate text-[11px] opacity-80">
-            {doc.author || doc.file_type.toUpperCase()}
-          </span>
-          {isFailed && (
-            <span className="inline-flex shrink-0 items-center gap-0.5 rounded bg-red-500/20 px-1.5 py-0.5 text-[10px] font-medium text-red-200">
-              <AlertCircle className="h-2.5 w-2.5" />
-              Failed
-            </span>
-          )}
-          {isProcessing && (
-            <span className="inline-flex shrink-0 items-center gap-0.5 rounded bg-amber-500/20 px-1.5 py-0.5 text-[10px] font-medium text-amber-200">
-              <Loader2 className="h-2.5 w-2.5 animate-spin" />
-              Indexing
-            </span>
-          )}
-        </div>
-      </div>
-
-      {/* Concise caption below cover */}
-      <div className="min-w-0 px-0.5">
-        <p className="truncate text-xs font-medium text-[var(--text)] group-hover:text-[var(--brand)]">
-          {displayTitle}
-        </p>
-        <p className="truncate text-[11px] text-[var(--text-muted)]">
-          {doc.chunk_count} chunk{doc.chunk_count === 1 ? "" : "s"}
-          {doc.page_count != null ? ` · ${doc.page_count}p` : ""}
-          {doc.publication_year ? ` · ${doc.publication_year}` : ""}
-        </p>
-      </div>
-    </button>
+      {/* Contextual Ask about this document action */}
+      {onAskAbout && isReady && (
+        <button
+          type="button"
+          onClick={() => onAskAbout(doc)}
+          className="inline-flex w-fit items-center gap-1 rounded-full px-2 py-1 text-[11px] font-medium text-[var(--ai-accent)] transition-colors hover:bg-[var(--ai-soft)]"
+        >
+          <Sparkles className="h-3 w-3" />
+          Ask about this document
+        </button>
+      )}
+    </div>
   );
 }

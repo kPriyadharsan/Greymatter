@@ -1,4 +1,3 @@
-import { useState } from "react";
 import {
   AlertCircle,
   ArrowRight,
@@ -6,9 +5,8 @@ import {
   FileText,
   FileType,
   RefreshCw,
-  Search,
+  Sparkles,
   Upload,
-  X,
 } from "lucide-react";
 import { Link, useNavigate } from "react-router-dom";
 import { Button } from "@/components/ui/Button";
@@ -16,7 +14,6 @@ import { EmptyState } from "@/components/ui/EmptyState";
 import { useAuth } from "@/contexts/AuthContext";
 import { useDocuments } from "@/hooks/useDocuments";
 import { formatRelativeDate } from "@/lib/format";
-import type { DocumentSummary } from "@/types/api";
 
 function FileTypeIcon({ fileType }: { fileType: string }) {
   const normalized = fileType.toLowerCase();
@@ -38,8 +35,6 @@ function formatFileTypeLabel(fileType: string): string {
 export function DashboardPage() {
   const navigate = useNavigate();
   const { isAuthenticated, openSignInModal } = useAuth();
-  const [updateModalOpen, setUpdateModalOpen] = useState(false);
-  const [pickerQuery, setPickerQuery] = useState("");
 
   const { documents, loading, error, refresh } = useDocuments({
     limit: 6,
@@ -47,65 +42,37 @@ export function DashboardPage() {
     enabled: isAuthenticated,
   });
 
-  const allDocs = useDocuments({
-    limit: 200,
-    sort: "recent_updated",
-    enabled: isAuthenticated && updateModalOpen,
-  });
-
   // Defensive filter: ignore accidental empty placeholder entries if any.
   const visibleDocs = documents.filter(
     (doc) => Boolean(doc.filename?.trim()) && doc.file_type.toLowerCase() !== "svg",
   );
 
-  const pickerDocs = allDocs.documents.filter((doc) => {
-    if (doc.file_type.toLowerCase() === "svg") return false;
-    const q = pickerQuery.trim().toLowerCase();
-    if (!q) return true;
-    return (
-      (doc.title || doc.filename).toLowerCase().includes(q) ||
-      doc.filename.toLowerCase().includes(q)
-    );
-  });
-
-  const handleOpenUpdate = () => {
+  const navigateAuthenticated = (path: string) => {
     if (!isAuthenticated) {
       openSignInModal();
       return;
     }
-    setPickerQuery("");
-    setUpdateModalOpen(true);
-  };
-
-  const handleSelectDocToUpdate = (doc: DocumentSummary) => {
-    setUpdateModalOpen(false);
-    navigate(`/upload?mode=update&docId=${encodeURIComponent(doc.doc_id)}`);
+    navigate(path);
   };
 
   return (
-    <div className="mx-auto max-w-5xl px-4 py-12 sm:px-6 lg:px-8 lg:py-20">
-      {/* Spacious Hero Section */}
-      <section className="max-w-2xl">
-        <h1 className="text-[40px] font-semibold leading-[1.08] tracking-[-0.03em] text-[var(--text)] sm:text-[56px]">
+    <div className="mx-auto max-w-5xl px-4 py-14 sm:px-6 lg:px-8 lg:py-20">
+      {/* Centered Welcome Hero */}
+      <section className="mx-auto max-w-2xl text-center">
+        <h1 className="text-[36px] font-semibold leading-[1.1] tracking-[-0.03em] text-[var(--text)] sm:text-[48px]">
           Welcome to PSYCHOBOS
         </h1>
-        <p className="mt-4 text-[16px] leading-relaxed text-[var(--text-secondary)]">
+        <p className="mx-auto mt-4 max-w-xl text-[15px] leading-relaxed text-[var(--text-secondary)] sm:text-[16px]">
           Upload a PDF, TXT, or Markdown file, then ask questions and get clear answers based on
           your documents.
         </p>
 
-        <div className="mt-8 flex flex-wrap items-center gap-3">
+        <div className="mt-8 flex flex-wrap items-center justify-center gap-3">
           <Button
             variant="primary"
             size="md"
             className="h-11 rounded-full bg-[var(--brand)] px-6 text-[14px] font-medium text-white shadow-xs transition-colors hover:bg-[var(--accent-hover)]"
-            onClick={() => {
-              if (!isAuthenticated) {
-                openSignInModal();
-                return;
-              }
-              navigate("/upload");
-            }}
+            onClick={() => navigateAuthenticated("/upload?mode=new")}
           >
             <Upload className="h-4 w-4" />
             Upload new
@@ -114,10 +81,19 @@ export function DashboardPage() {
             variant="secondary"
             size="md"
             className="h-11 rounded-full border-[var(--border)] bg-[var(--surface)] px-6 text-[14px] font-medium text-[var(--text)] transition-colors hover:border-[var(--border-strong)] hover:bg-[var(--surface-hover)]"
-            onClick={handleOpenUpdate}
+            onClick={() => navigateAuthenticated("/upload?mode=update")}
           >
             <RefreshCw className="h-4 w-4" />
-            Update document
+            Update existing
+          </Button>
+          <Button
+            variant="secondary"
+            size="md"
+            className="h-11 rounded-full border-[var(--ai-accent)]/30 bg-[var(--ai-soft)] px-6 text-[14px] font-medium text-[var(--ai-accent)] transition-colors hover:border-[var(--ai-accent)]/60 hover:bg-[var(--ai-soft)]"
+            onClick={() => navigate("/assistant")}
+          >
+            <Sparkles className="h-4 w-4" />
+            Ask anything
           </Button>
         </div>
       </section>
@@ -190,7 +166,7 @@ export function DashboardPage() {
                 variant="primary"
                 size="sm"
                 className="rounded-full bg-[var(--brand)] px-5 text-white hover:bg-[var(--accent-hover)]"
-                onClick={() => navigate("/upload")}
+                onClick={() => navigate("/upload?mode=new")}
               >
                 <Upload className="h-3.5 w-3.5" />
                 Upload document
@@ -215,7 +191,9 @@ export function DashboardPage() {
                     return (
                       <tr
                         key={doc.doc_id}
-                        onClick={() => navigate("/knowledge-base")}
+                        onClick={() =>
+                          navigate(`/knowledge-base?doc=${encodeURIComponent(doc.doc_id)}`)
+                        }
                         className="cursor-pointer transition-colors duration-150 hover:bg-[var(--surface-hover)]/60"
                       >
                         <td className="max-w-[380px] px-5 py-3.5">
@@ -247,90 +225,6 @@ export function DashboardPage() {
           </div>
         )}
       </section>
-
-      {/* Update Document Selector Modal */}
-      {updateModalOpen && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center p-4"
-          role="dialog"
-          aria-modal="true"
-          aria-label="Select a document to update"
-        >
-          <div
-            className="fixed inset-0 bg-black/25 backdrop-blur-[1px]"
-            onClick={() => setUpdateModalOpen(false)}
-            aria-hidden="true"
-          />
-          <div className="relative z-10 w-full max-w-lg rounded-[22px] border border-[var(--border)] bg-[var(--surface)] p-6 shadow-xl">
-            <div className="flex items-start justify-between gap-4">
-              <div>
-                <h3 className="text-[18px] font-semibold tracking-tight text-[var(--text)]">
-                  Update a document
-                </h3>
-                <p className="mt-1 text-[13px] text-[var(--text-secondary)]">
-                  Choose an existing document from your library to replace with a newer file.
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setUpdateModalOpen(false)}
-                aria-label="Close"
-                className="rounded-lg p-1.5 text-[var(--text-muted)] transition-colors hover:bg-[var(--surface-hover)] hover:text-[var(--text)]"
-              >
-                <X className="h-4 w-4" />
-              </button>
-            </div>
-
-            <div className="relative mt-4">
-              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--text-muted)]" />
-              <input
-                type="text"
-                value={pickerQuery}
-                onChange={(e) => setPickerQuery(e.target.value)}
-                placeholder="Search your documents…"
-                aria-label="Search documents"
-                autoFocus
-                className="h-10 w-full rounded-[12px] border border-[var(--border)] bg-[var(--surface-muted)] pl-9 pr-3 text-[14px] text-[var(--text)] placeholder:text-[var(--text-muted)] focus:border-[var(--brand)] focus:bg-[var(--surface)] focus:outline-none"
-              />
-            </div>
-
-            <div className="mt-4 max-h-72 space-y-1.5 overflow-y-auto">
-              {allDocs.loading ? (
-                <div className="py-8 text-center text-[13px] text-[var(--text-secondary)]">
-                  Loading your library…
-                </div>
-              ) : pickerDocs.length === 0 ? (
-                <div className="py-8 text-center text-[13px] text-[var(--text-secondary)]">
-                  No documents found. Upload a new document first.
-                </div>
-              ) : (
-                pickerDocs.map((doc) => (
-                  <button
-                    key={doc.doc_id}
-                    type="button"
-                    onClick={() => handleSelectDocToUpdate(doc)}
-                    className="flex w-full items-center justify-between gap-3 rounded-[12px] border border-transparent px-3.5 py-2.5 text-left transition-colors hover:border-[var(--border)] hover:bg-[var(--surface-hover)]"
-                  >
-                    <div className="flex min-w-0 items-center gap-3">
-                      <FileTypeIcon fileType={doc.file_type} />
-                      <div className="min-w-0">
-                        <p className="truncate text-[14px] font-medium text-[var(--text)]">
-                          {doc.title || doc.filename}
-                        </p>
-                        <p className="truncate text-[12px] text-[var(--text-secondary)]">
-                          {formatFileTypeLabel(doc.file_type)} · Updated{" "}
-                          {formatRelativeDate(doc.ingested_at)}
-                        </p>
-                      </div>
-                    </div>
-                    <ArrowRight className="h-4 w-4 shrink-0 text-[var(--text-muted)]" />
-                  </button>
-                ))
-              )}
-            </div>
-          </div>
-        </div>
-      )}
     </div>
   );
 }

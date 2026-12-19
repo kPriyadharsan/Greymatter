@@ -1,8 +1,18 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { AlertCircle, History, MessageSquareText, Plus, Trash2 } from "lucide-react";
+import {
+  AlertCircle,
+  BookOpen,
+  History,
+  Plus,
+  Sparkles,
+  Trash2,
+  Upload,
+} from "lucide-react";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { ChatComposer } from "@/components/chat/ChatComposer";
 import { MessageBubble } from "@/components/chat/MessageBubble";
 import { Button } from "@/components/ui/Button";
+import { EmptyState } from "@/components/ui/EmptyState";
 import { Modal } from "@/components/ui/Modal";
 import { Spinner } from "@/components/ui/Spinner";
 import { useAuth } from "@/contexts/AuthContext";
@@ -11,7 +21,16 @@ import { useDocuments } from "@/hooks/useDocuments";
 import { cn, formatRelativeDate } from "@/lib/format";
 import type { ConversationSummary } from "@/types/api";
 
+const EXAMPLE_PROMPTS = [
+  "What are the main ideas in my documents?",
+  "Summarize this book.",
+  "Explain the important concepts.",
+  "Compare the information across my documents.",
+] as const;
+
 export function AssistantPage() {
+  const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
   const { isAuthenticated, openSignInModal } = useAuth();
   const {
     conversations,
@@ -29,7 +48,58 @@ export function AssistantPage() {
     removeConversation,
     refreshConversations,
   } = useAssistant(isAuthenticated);
-  const { documents } = useDocuments({ limit: 100, enabled: isAuthenticated });
+
+  const { documents, loading: docsLoading } = useDocuments({
+    limit: 200,
+    enabled: isAuthenticated,
+  });
+
+  // Eligible indexed documents only (no empty/svg placeholders).
+  const eligibleDocs = useMemo(
+    () =>
+      documents.filter(
+        (d) =>
+          Boolean(d.filename?.trim()) &&
+          d.file_type.toLowerCase() !== "svg" &&
+          (d.status === "indexed" || !d.status),
+      ),
+    [documents],
+  );
+
+  const [selectedDocIds, setSelectedDocIds] = useState<string[]>(() => {
+    const docId = searchParams.get("docId");
+    return docId ? [docId] : [];
+  });
+  const [draftPrompt, setDraftPrompt] = useState<string | null>(null);
+
+  const lastHandledDocIdRef = useRef<string | null>(searchParams.get("docId"));
+
+  // Sync URL ?docId=... when navigating from My Library -> Ask about this document,
+  // without resetting the active conversation when changing the scope dropdown directly.
+  useEffect(() => {
+    const paramDocId = searchParams.get("docId");
+    if (paramDocId === lastHandledDocIdRef.current) return;
+    lastHandledDocIdRef.current = paramDocId;
+    if (paramDocId) {
+      setSelectedDocIds([paramDocId]);
+      startNewConversation();
+    } else {
+      setSelectedDocIds([]);
+    }
+  }, [searchParams, startNewConversation]);
+
+  const handleChangeSelectedDocIds = (nextIds: string[]) => {
+    setSelectedDocIds(nextIds);
+    const next = new URLSearchParams(searchParams);
+    if (nextIds.length === 1) {
+      lastHandledDocIdRef.current = nextIds[0];
+      next.set("docId", nextIds[0]);
+    } else {
+      lastHandledDocIdRef.current = null;
+      next.delete("docId");
+    }
+    setSearchParams(next, { replace: true });
+  };
 
   const requireAuth = () => {
     if (!isAuthenticated) {
@@ -38,23 +108,30 @@ export function AssistantPage() {
     }
     return true;
   };
+
   const endRef = useRef<HTMLDivElement>(null);
   const [deleteTarget, setDeleteTarget] = useState<ConversationSummary | null>(null);
   const [deleting, setDeleting] = useState(false);
 
-  const availableTags = useMemo(() => {
-    const tagSet = new Set<string>();
-    for (const doc of documents) {
-      for (const tag of doc.tags) {
-        tagSet.add(tag);
-      }
-    }
-    return Array.from(tagSet).sort();
-  }, [documents]);
-
   useEffect(() => {
     endRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages]);
+
+  const handleSend = (question: string) => {
+    void sendMessage(question, {
+      filters: selectedDocIds.length > 0 ? { doc_ids: selectedDocIds } : undefined,
+    });
+  };
+
+  const handleExampleClick = (prompt: string) => {
+    if (!isAuthenticated) {
+      setDraftPrompt(prompt);
+      openSignInModal();
+      return;
+    }
+    if (eligibleDocs.length === 0) return;
+    handleSend(prompt);
+  };
 
   const confirmDelete = async () => {
     if (!deleteTarget) return;
@@ -67,18 +144,23 @@ export function AssistantPage() {
     }
   };
 
+  const activeDocNames = eligibleDocs
+    .filter((d) => selectedDocIds.includes(d.doc_id))
+    .map((d) => d.title || d.filename);
+
   return (
-    <div className="flex h-full overflow-hidden">
-      {/* Compact conversation history panel */}
-      <aside className="hidden w-64 shrink-0 flex-col border-r border-[var(--border)] bg-[var(--surface)] md:flex">
-        <div className="flex items-center justify-between border-b border-[var(--border)] px-3 py-2.5">
-          <div className="flex items-center gap-1.5 text-xs font-medium text-[var(--text-secondary)]">
+    <div className="flex h-full overflow-hidden bg-[var(--bg)]">
+      {/* Compact Conversation History Rail */}
+      <aside className="hidden w-64 shrink-0 flex-col border-r border-[var(--border)] bg-[var(--sidebar-bg)] md:flex">
+        <div className="flex items-center justify-between border-b border-[var(--border)] px-3.5 py-3">
+          <div className="flex items-center gap-1.5 text-[12px] font-medium text-[var(--text-secondary)]">
             <History className="h-3.5 w-3.5" />
             <span>History</span>
           </div>
           <Button
             variant="secondary"
             size="sm"
+            className="h-7 rounded-full px-3 text-[12px]"
             onClick={() => {
               if (!requireAuth()) return;
               startNewConversation();
@@ -91,32 +173,42 @@ export function AssistantPage() {
 
         <div className="flex-1 overflow-y-auto p-2">
           {!isAuthenticated ? (
-            <div className="space-y-2 px-2 py-6 text-center">
-              <p className="text-xs text-[var(--text-muted)]">
-                Sign in with Google to view saved conversations.
+            <div className="space-y-2.5 px-2 py-6 text-center">
+              <p className="text-[12px] text-[var(--text-secondary)]">
+                Sign in to see your saved conversations.
               </p>
-              <Button variant="primary" size="sm" onClick={openSignInModal}>
+              <Button
+                variant="primary"
+                size="sm"
+                className="rounded-full bg-[var(--brand)] px-4 text-white hover:bg-[var(--accent-hover)]"
+                onClick={openSignInModal}
+              >
                 Sign in
               </Button>
             </div>
           ) : historyLoading && conversations.length === 0 ? (
-            <div className="flex items-center justify-center gap-2 py-8 text-xs text-[var(--text-muted)]">
+            <div className="flex items-center justify-center gap-2 py-8 text-[12px] text-[var(--text-muted)]">
               <Spinner />
               Loading…
             </div>
           ) : historyError ? (
-            <div className="space-y-2 rounded-lg border border-[var(--danger)]/25 bg-[var(--danger-soft)] p-3 text-[11px] text-[var(--danger)]">
+            <div className="space-y-2 rounded-[12px] border border-[var(--danger)]/25 bg-[var(--danger-soft)] p-3 text-[12px] text-[var(--danger)]">
               <div className="flex items-start gap-1.5">
                 <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
                 <span>{historyError}</span>
               </div>
-              <Button variant="secondary" size="sm" onClick={() => void refreshConversations()}>
+              <Button
+                variant="secondary"
+                size="sm"
+                className="rounded-full"
+                onClick={() => void refreshConversations()}
+              >
                 Retry
               </Button>
             </div>
           ) : conversations.length === 0 ? (
-            <p className="px-2 py-6 text-center text-xs text-[var(--text-muted)]">
-              No saved conversations yet.
+            <p className="px-2 py-6 text-center text-[12px] text-[var(--text-muted)]">
+              Your conversations will appear here.
             </p>
           ) : (
             <ul className="space-y-1">
@@ -128,14 +220,14 @@ export function AssistantPage() {
                       type="button"
                       onClick={() => void selectConversation(conv.id)}
                       className={cn(
-                        "min-w-0 flex-1 rounded-lg px-2.5 py-2 text-left transition-colors",
+                        "min-w-0 flex-1 rounded-[10px] px-2.5 py-2 text-left transition-colors",
                         isActive
-                          ? "bg-[var(--surface-muted)] text-[var(--text)]"
-                          : "text-[var(--text-secondary)] hover:bg-[var(--surface-hover)] hover:text-[var(--text)]",
+                          ? "bg-[var(--surface-hover)] text-[var(--text)]"
+                          : "text-[var(--text-secondary)] hover:bg-[var(--surface-hover)]/70 hover:text-[var(--text)]",
                       )}
                     >
-                      <p className="truncate text-xs font-medium">{conv.title}</p>
-                      <p className="mt-0.5 text-[10px] text-[var(--text-muted)]">
+                      <p className="truncate text-[13px] font-medium">{conv.title}</p>
+                      <p className="mt-0.5 text-[11px] text-[var(--text-muted)]">
                         {formatRelativeDate(conv.updated_at)}
                       </p>
                     </button>
@@ -156,15 +248,36 @@ export function AssistantPage() {
         </div>
       </aside>
 
-      {/* Main chat pane */}
+      {/* Main Research Workspace */}
       <div className="mx-auto flex min-w-0 flex-1 max-w-4xl flex-col">
-        <div className="flex shrink-0 items-center justify-between gap-2 border-b border-[var(--border)] px-4 py-2.5 lg:px-6">
-          <p className="truncate text-xs text-[var(--text-muted)]">
-            Saved to PostgreSQL · Streaming via{" "}
-            <span className="font-mono">POST /api/v1/query/stream</span>
-          </p>
-          <div className="flex items-center gap-1.5">
-            <Button variant="secondary" size="sm" onClick={startNewConversation} className="md:hidden">
+        {/* Clean Header */}
+        <div className="flex shrink-0 items-center justify-between gap-3 border-b border-[var(--border)] px-4 py-3 lg:px-8">
+          <div className="min-w-0">
+            <h1 className="truncate text-[18px] font-semibold tracking-tight text-[var(--text)]">
+              Ask your library
+            </h1>
+            <p className="hidden truncate text-[12px] text-[var(--text-secondary)] sm:block">
+              {activeDocNames.length === 1
+                ? `Searching in "${activeDocNames[0]}"`
+                : activeDocNames.length > 1
+                  ? `Searching in ${activeDocNames.length} selected documents`
+                  : "Ask questions about your uploaded documents and get clear answers with relevant sources."}
+            </p>
+          </div>
+
+          <div className="flex shrink-0 items-center gap-2">
+            <Link to="/knowledge-base">
+              <Button variant="ghost" size="sm" className="rounded-full text-[var(--text-secondary)]">
+                <BookOpen className="h-3.5 w-3.5" />
+                My Library
+              </Button>
+            </Link>
+            <Button
+              variant="secondary"
+              size="sm"
+              className="rounded-full md:hidden"
+              onClick={startNewConversation}
+            >
               <Plus className="h-3.5 w-3.5" />
               New
             </Button>
@@ -172,6 +285,7 @@ export function AssistantPage() {
               <Button
                 variant="ghost"
                 size="sm"
+                className="rounded-full text-[var(--text-secondary)] hover:text-[var(--danger)]"
                 onClick={() => {
                   const current = conversations.find((c) => c.id === activeConversationId);
                   if (current) setDeleteTarget(current);
@@ -184,37 +298,62 @@ export function AssistantPage() {
           </div>
         </div>
 
-        <div className="flex-1 overflow-y-auto px-4 py-6 lg:px-6">
+        {/* Conversation / Empty State Canvas */}
+        <div className="flex-1 overflow-y-auto px-4 py-8 lg:px-8">
           {messagesLoading ? (
-            <div className="flex h-full items-center justify-center gap-2 text-xs text-[var(--text-muted)]">
+            <div className="flex h-full items-center justify-center gap-2 text-[13px] text-[var(--text-secondary)]">
               <Spinner />
               Loading conversation…
             </div>
           ) : messages.length === 0 ? (
-            <div className="flex h-full flex-col items-center justify-center text-center">
-              <div className="mb-3 flex h-11 w-11 items-center justify-center rounded-xl border border-[var(--border)] bg-[var(--surface)] text-[var(--text-secondary)]">
-                <MessageSquareText className="h-5 w-5" />
+            isAuthenticated && !docsLoading && eligibleDocs.length === 0 ? (
+              <div className="flex h-full items-center justify-center">
+                <EmptyState
+                  icon={<Upload className="h-5 w-5 text-[var(--brand)]" />}
+                  title="Your library is still empty."
+                  description="Upload your first document to start asking questions and discovering useful information."
+                  action={
+                    <Button
+                      variant="primary"
+                      size="sm"
+                      className="rounded-full bg-[var(--brand)] px-5 text-white hover:bg-[var(--accent-hover)]"
+                      onClick={() => navigate("/upload?mode=new")}
+                    >
+                      <Upload className="h-3.5 w-3.5" />
+                      Upload document
+                    </Button>
+                  }
+                />
               </div>
-              <h2 className="text-sm font-semibold text-[var(--text)]">
-                Ask questions grounded in your documents
-              </h2>
-              <p className="mt-1 max-w-md text-xs leading-relaxed text-[var(--text-muted)]">
-                PSYCHOBOS retrieves the most relevant chunks from Zilliz Cloud and streams an answer
-                from Gemini with clickable source citations and page numbers where available.
-              </p>
-              {historyError && (
-                <p className="mt-3 rounded-lg border border-[var(--danger)]/25 bg-[var(--danger-soft)] px-3 py-1.5 text-xs text-[var(--danger)]">
-                  {historyError}
+            ) : (
+              <div className="mx-auto flex h-full max-w-2xl flex-col items-center justify-center text-center">
+                <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-2xl bg-[var(--ai-soft)] text-[var(--ai-accent)]">
+                  <Sparkles className="h-6 w-6" />
+                </div>
+                <h2 className="text-[28px] font-semibold tracking-tight text-[var(--text)] sm:text-[34px]">
+                  Ask your library
+                </h2>
+                <p className="mt-2 max-w-md text-[15px] leading-relaxed text-[var(--text-secondary)]">
+                  Your documents hold the answers. Ask anything and explore what you've uploaded.
                 </p>
-              )}
-              {documents.length === 0 && (
-                <p className="mt-3 rounded-lg border border-[var(--warning)]/25 bg-[var(--warning-soft)] px-3 py-1.5 text-xs text-[var(--warning)]">
-                  Your knowledge base is empty. Upload documents first for grounded answers.
-                </p>
-              )}
-            </div>
+
+                {/* Interactive suggested prompts */}
+                <div className="mt-8 grid w-full grid-cols-1 gap-2.5 sm:grid-cols-2">
+                  {EXAMPLE_PROMPTS.map((prompt) => (
+                    <button
+                      key={prompt}
+                      type="button"
+                      onClick={() => handleExampleClick(prompt)}
+                      className="rounded-[14px] border border-[var(--border)] bg-[var(--surface)] px-4 py-3 text-left text-[13px] font-medium text-[var(--text-body)] transition-colors hover:border-[var(--ai-accent)]/40 hover:bg-[var(--ai-soft)]/50 hover:text-[var(--text)]"
+                    >
+                      {prompt}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )
           ) : (
-            <div className="space-y-4">
+            <div className="mx-auto max-w-3xl space-y-6">
               {messages.map((message) => (
                 <MessageBubble key={message.id} message={message} />
               ))}
@@ -223,32 +362,34 @@ export function AssistantPage() {
           )}
         </div>
 
-        <div className="shrink-0 border-t border-[var(--border)] bg-[var(--bg)] px-4 py-3 lg:px-6">
-          {quotaNotice && (
-            <div
-              role="status"
-              className="mb-2 flex items-center justify-between gap-2 rounded-lg border border-[var(--warning)]/25 bg-[var(--warning-soft)] px-3 py-2 text-xs text-[var(--warning)]"
-            >
-              <span>{quotaNotice.message}</span>
-              {quotaNotice.retryAfterSeconds > 0 && (
-                <span className="shrink-0 font-mono tabular-nums">
-                  {quotaNotice.retryAfterSeconds}s
-                </span>
-              )}
-            </div>
-          )}
-          <ChatComposer
-            isStreaming={isStreaming}
-            requireAuth={requireAuth}
-            onSend={(question, options) =>
-              void sendMessage(question, {
-                topK: options.topK,
-                filters: options.tag ? { tags: [options.tag] } : undefined,
-              })
-            }
-            onStop={stopStreaming}
-            availableTags={availableTags}
-          />
+        {/* Composer */}
+        <div className="shrink-0 border-t border-[var(--border)] bg-[var(--bg)] px-4 py-4 lg:px-8">
+          <div className="mx-auto max-w-3xl">
+            {quotaNotice && (
+              <div
+                role="status"
+                className="mb-3 flex items-center justify-between gap-2 rounded-[10px] border border-[var(--warning)]/25 bg-[var(--warning-soft)] px-3.5 py-2 text-[13px] text-[var(--warning)]"
+              >
+                <span>{quotaNotice.message}</span>
+                {quotaNotice.retryAfterSeconds > 0 && (
+                  <span className="shrink-0 font-mono tabular-nums">
+                    {quotaNotice.retryAfterSeconds}s
+                  </span>
+                )}
+              </div>
+            )}
+            <ChatComposer
+              isStreaming={isStreaming}
+              documents={eligibleDocs}
+              selectedDocIds={selectedDocIds}
+              onChangeSelectedDocIds={handleChangeSelectedDocIds}
+              requireAuth={requireAuth}
+              onSend={handleSend}
+              onStop={stopStreaming}
+              externalDraft={draftPrompt}
+              onClearExternalDraft={() => setDraftPrompt(null)}
+            />
+          </div>
         </div>
       </div>
 
@@ -257,7 +398,7 @@ export function AssistantPage() {
         title="Delete conversation?"
         description={
           deleteTarget
-            ? `This permanently deletes "${deleteTarget.title}" and all saved messages from PostgreSQL.`
+            ? `This permanently deletes "${deleteTarget.title}" and its messages.`
             : undefined
         }
         onClose={() => !deleting && setDeleteTarget(null)}
@@ -266,6 +407,7 @@ export function AssistantPage() {
             <Button
               variant="secondary"
               size="sm"
+              className="rounded-full"
               onClick={() => setDeleteTarget(null)}
               disabled={deleting}
             >
@@ -274,6 +416,7 @@ export function AssistantPage() {
             <Button
               variant="danger"
               size="sm"
+              className="rounded-full"
               onClick={() => void confirmDelete()}
               disabled={deleting}
             >

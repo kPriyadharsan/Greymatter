@@ -3,6 +3,7 @@ import {
   LayoutDashboard,
   PanelLeftClose,
   PanelLeftOpen,
+  Sparkles,
   Upload,
   X,
 } from "lucide-react";
@@ -24,6 +25,7 @@ const navItems = [
   { to: "/", label: "Dashboard", icon: LayoutDashboard, end: true },
   { to: "/upload", label: "Upload", icon: Upload, end: false },
   { to: "/knowledge-base", label: "My Library", icon: BookOpen, end: false },
+  { to: "/assistant", label: "Ask AI", icon: Sparkles, end: false },
 ] as const;
 
 export function Sidebar({
