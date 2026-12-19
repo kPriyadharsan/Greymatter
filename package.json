@@ -1,0 +1,17 @@
+{
+  "name": "psychobos-monorepo",
+  "private": true,
+  "description": "PSYCHOBOS document intelligence and RAG monorepo",
+  "workspaces": [
+    "apps/web"
+  ],
+  "scripts": {
+    "dev:web": "npm --workspace=apps/web run dev",
+    "build:web": "npm --workspace=apps/web run build",
+    "typecheck:web": "npm --workspace=apps/web run typecheck",
+    "lint:web": "npm --workspace=apps/web run lint",
+    "dev:api": "uv run psychobos serve --host 127.0.0.1 --port 8000 --reload",
+    "test:api": "uv run pytest",
+    "lint:api": "uv run ruff check ."
+  }
+}

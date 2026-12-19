@@ -15,6 +15,13 @@ build/
 # Runtime data (Qdrant local storage)
 data/
 
+# Node / Frontend
+node_modules/
+apps/web/dist/
+apps/web/.env
+apps/web/.env.*
+!apps/web/.env.example
+
 # Testing & tooling
 .pytest_cache/
 .ruff_cache/
