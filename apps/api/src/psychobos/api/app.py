@@ -16,6 +16,7 @@ from psychobos.auth import GoogleOAuthClient
 from psychobos.core.config import Settings, get_settings
 from psychobos.db import DatabaseManager
 from psychobos.rag import RAGService
+from psychobos.rag.quota import QuotaCoordinator
 
 
 def create_app(
@@ -36,10 +37,13 @@ def create_app(
         service = rag_service or RAGService(resolved_settings)
         db = db_manager or DatabaseManager(resolved_settings)
         oauth = oauth_client or GoogleOAuthClient(resolved_settings)
+        quota = QuotaCoordinator(resolved_settings, db_manager=db)
+        service.set_quota_coordinator(quota)
         app.state.settings = resolved_settings
         app.state.rag_service = service
         app.state.db_manager = db
         app.state.oauth_client = oauth
+        app.state.quota_coordinator = quota
         try:
             yield
         finally:

@@ -51,7 +51,24 @@ export function useAssistant(enabled = true) {
 
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [isStreaming, setIsStreaming] = useState(false);
+  const [quotaNotice, setQuotaNotice] = useState<{
+    message: string;
+    retryAfterSeconds: number;
+    isDaily: boolean;
+  } | null>(null);
   const abortRef = useRef<AbortController | null>(null);
+
+  useEffect(() => {
+    if (!quotaNotice || quotaNotice.retryAfterSeconds <= 0) return;
+    const timer = window.setInterval(() => {
+      setQuotaNotice((prev) =>
+        prev && prev.retryAfterSeconds > 0
+          ? { ...prev, retryAfterSeconds: Math.max(0, prev.retryAfterSeconds - 1) }
+          : prev,
+      );
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [quotaNotice]);
 
   const refreshConversations = useCallback(
     async (signal?: AbortSignal) => {
@@ -140,6 +157,7 @@ export function useAssistant(enabled = true) {
     ) => {
       const trimmed = question.trim();
       if (!trimmed || isStreaming) return;
+      setQuotaNotice(null);
 
       let convId = activeConversationId;
       if (!convId) {
@@ -224,6 +242,24 @@ export function useAssistant(enabled = true) {
               });
             },
             onError: (err) => {
+              const isQuota =
+                err.code === "GEMINI_RATE_LIMITED" || err.code === "GEMINI_DAILY_QUOTA_LIMITED";
+              if (isQuota) {
+                const isDaily = err.code === "GEMINI_DAILY_QUOTA_LIMITED";
+                setQuotaNotice({
+                  message: isDaily
+                    ? "The daily chat request budget has been reached. Please retry after the daily quota resets."
+                    : "The AI assistant is temporarily rate-limited. Please retry after the indicated delay.",
+                  retryAfterSeconds: isDaily ? 0 : (err.retry_after_seconds ?? 20),
+                  isDaily,
+                });
+                // Preserve unsent question in sessionStorage without leaving duplicate empty turn.
+                if (typeof window !== "undefined") {
+                  window.sessionStorage.setItem("psychobos_pending_question", trimmed);
+                }
+                setMessages((prev) => prev.filter((m) => m.id !== userMsg.id && m.id !== assistantId));
+                return;
+              }
               updateAssistant((m) => ({
                 ...m,
                 error: `${err.code}: ${err.message}`,
@@ -263,6 +299,8 @@ export function useAssistant(enabled = true) {
     messagesLoading,
     messages,
     isStreaming,
+    quotaNotice,
+    dismissQuotaNotice: () => setQuotaNotice(null),
     sendMessage,
     stopStreaming,
     startNewConversation,

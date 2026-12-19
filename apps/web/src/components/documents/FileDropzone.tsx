@@ -130,18 +130,24 @@ export function FileDropzone({ onUploaded, requireAuth }: FileDropzoneProps) {
       );
       onUploaded(result);
     } catch (err) {
-      if (err instanceof ApiError && (err.status === 429 || err.code === "GEMINI_RATE_LIMITED")) {
+      if (
+        err instanceof ApiError &&
+        (err.status === 429 ||
+          err.code === "GEMINI_RATE_LIMITED" ||
+          err.code === "GEMINI_DAILY_QUOTA_LIMITED")
+      ) {
+        const isDaily = err.code === "GEMINI_DAILY_QUOTA_LIMITED";
         setItems((prev) =>
           prev.map((item) =>
             item.id === itemId
               ? {
                   ...item,
                   state: "error",
-                  retryable: true,
-                  retryAfterSeconds: err.retryAfterSeconds ?? 15,
-                  error:
-                    "The AI embedding service has reached its temporary request limit. " +
-                    "Your document was not fully indexed. Please retry after the indicated delay.",
+                  retryable: !isDaily,
+                  retryAfterSeconds: isDaily ? 0 : (err.retryAfterSeconds ?? 15),
+                  error: isDaily
+                    ? "The daily Gemini embedding budget has been reached. Your file is preserved locally here; please try again after the daily quota resets."
+                    : "The AI embedding service has reached its temporary request limit. Your document was not fully indexed. Please retry after the indicated delay.",
                 }
               : item,
           ),

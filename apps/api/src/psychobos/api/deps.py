@@ -11,6 +11,7 @@ from psychobos.db import DatabaseManager, classify_db_error
 from psychobos.db.models import UserRecord
 from psychobos.db.repositories import UserRepository
 from psychobos.rag import RAGError, RAGService
+from psychobos.rag.quota import QuotaCoordinator
 
 
 def get_settings_dep(request: Request) -> Settings:
@@ -27,6 +28,10 @@ def get_db_manager(request: Request) -> DatabaseManager:
 
 def get_oauth_client(request: Request) -> GoogleOAuthClient:
     return request.app.state.oauth_client
+
+
+def get_quota_coordinator(request: Request) -> QuotaCoordinator:
+    return request.app.state.quota_coordinator
 
 
 async def get_optional_user(

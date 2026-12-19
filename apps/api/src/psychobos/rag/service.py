@@ -40,6 +40,7 @@ from psychobos.rag.models import (
 )
 from psychobos.rag.prompts import RAG_PROMPT, format_context, sanitize_question
 from psychobos.rag.providers import build_chat_model, build_embeddings
+from psychobos.rag.quota import QuotaCoordinator
 
 
 def _extract_text(content: Any) -> str:
@@ -113,6 +114,7 @@ class RAGService:
         chat_model: BaseChatModel | None = None,
         embeddings_factory: Callable[[], Embeddings] | None = None,
         chat_model_factory: Callable[[], BaseChatModel] | None = None,
+        quota_coordinator: QuotaCoordinator | None = None,
     ) -> None:
         self._settings = settings
         self._embeddings_factory = embeddings_factory or (lambda: build_embeddings(settings))
@@ -123,7 +125,11 @@ class RAGService:
             client=milvus_client,
             embeddings=embeddings,
             embeddings_factory=self._embeddings_factory,
+            quota_coordinator=quota_coordinator,
         )
+
+    def set_quota_coordinator(self, coordinator: QuotaCoordinator) -> None:
+        self._store.set_quota_coordinator(coordinator)
 
     @property
     def settings(self) -> Settings:

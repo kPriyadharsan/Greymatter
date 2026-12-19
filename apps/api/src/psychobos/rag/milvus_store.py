@@ -16,6 +16,7 @@ from psychobos.core.config import Settings, is_configured_value
 from psychobos.rag.embeddings_runner import embed_documents_batched
 from psychobos.rag.exceptions import ConfigurationError, VectorStoreError
 from psychobos.rag.models import DocumentListResult, DocumentSummary, QueryFilters
+from psychobos.rag.quota import QuotaCoordinator
 
 _OUTPUT_FIELDS = [
     "id",
@@ -116,11 +117,16 @@ class MilvusStore:
         client: Any | None = None,
         embeddings: Embeddings | None = None,
         embeddings_factory: Callable[[], Embeddings] | None = None,
+        quota_coordinator: QuotaCoordinator | None = None,
     ) -> None:
         self._settings = settings
         self._client = client
         self._embeddings = embeddings
         self._embeddings_factory = embeddings_factory
+        self._quota_coordinator = quota_coordinator
+
+    def set_quota_coordinator(self, coordinator: QuotaCoordinator) -> None:
+        self._quota_coordinator = coordinator
 
     @property
     def collection_name(self) -> str:
@@ -281,6 +287,7 @@ class MilvusStore:
             embeddings,
             texts,
             settings=self._settings,
+            quota_coordinator=self._quota_coordinator,
         )
 
         rows: list[dict[str, Any]] = []

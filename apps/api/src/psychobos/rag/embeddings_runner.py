@@ -1,8 +1,8 @@
-"""Batched, rate-limited, retry-aware runner for LangChain Gemini embeddings.
+"""Batched, token-aware, rate-limited, retry-aware runner for LangChain Gemini embeddings.
 
-NOTE: The limiter is process-local. It protects a single running FastAPI worker
-from bursts across concurrent uploads, but is NOT a distributed quota manager
-across multiple serverless instances.
+NOTE: When Neon PostgreSQL is configured, ``QuotaCoordinator`` coordinates RPM/TPM/RPD
+budgets across processes. If Neon is unavailable and ``GEMINI_QUOTA_LOCAL_FALLBACK=true``,
+it falls back to a process-local coordinator (NOT distributed across serverless instances).
 """
 
 from __future__ import annotations
@@ -15,12 +15,20 @@ import re
 import threading
 import time
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from langchain_core.embeddings import Embeddings
 
 from psychobos.core.config import Settings
 from psychobos.rag.exceptions import EmbeddingError, EmbeddingRateLimitError
+from psychobos.rag.quota import (
+    QuotaCoordinator,
+    embedding_quota_limits,
+    estimate_batch_tokens,
+    estimate_tokens,
+    get_shared_local_quota,
+    quota_error_from_reservation,
+)
 
 logger = logging.getLogger("psychobos.embeddings")
 
@@ -37,7 +45,9 @@ class EmbeddingBatchStats:
     batch_count: int
     total_attempts: int
     retries: int
+    estimated_tokens: int
     embedding_dim: int
+    batch_sizes: list[int] = field(default_factory=list)
 
 
 class EmbeddingRateLimiter:
@@ -81,6 +91,48 @@ def get_shared_embedding_limiter(settings: Settings) -> EmbeddingRateLimiter:
         requests_per_minute=settings.gemini_embedding_requests_per_minute,
     )
     return _SHARED_LIMITER
+
+
+def split_token_aware_batches(
+    texts: list[str],
+    *,
+    max_batch_size: int,
+    max_tokens_per_batch: int,
+) -> list[tuple[list[str], int]]:
+    """Split ``texts`` dynamically by BOTH text count and estimated token budget.
+
+    Raises ``EmbeddingError`` (422) if any single chunk exceeds ``max_tokens_per_batch``.
+    """
+    effective_max_size = max(1, min(100, max_batch_size))
+    batches: list[tuple[list[str], int]] = []
+    current_texts: list[str] = []
+    current_tokens = 0
+
+    for text in texts:
+        tok = estimate_tokens(text)
+        if tok > max_tokens_per_batch:
+            raise EmbeddingError(
+                f"A single document chunk (estimated {tok} tokens) exceeds the safe "
+                f"embedding TPM budget ({max_tokens_per_batch} tokens/min).",
+                code="EMBEDDING_CHUNK_TOO_LARGE",
+                retryable=False,
+                status_code=422,
+            )
+
+        would_exceed_count = len(current_texts) >= effective_max_size
+        would_exceed_tokens = current_texts and (current_tokens + tok > max_tokens_per_batch)
+        if would_exceed_count or would_exceed_tokens:
+            batches.append((current_texts, current_tokens))
+            current_texts = []
+            current_tokens = 0
+
+        current_texts.append(text)
+        current_tokens += tok
+
+    if current_texts:
+        batches.append((current_texts, current_tokens))
+
+    return batches
 
 
 def _iter_exc_chain(exc: BaseException) -> list[BaseException]:
@@ -127,7 +179,6 @@ def classify_embedding_error(exc: BaseException) -> EmbeddingRateLimitError | Em
     combined = " ".join(str(err) for err in chain)
     lower = combined.lower()
 
-    # Check structured status codes on chained SDK exceptions first (e.g., ClientError.code).
     status_codes = {
         getattr(err, "code", None)
         for err in chain
@@ -138,6 +189,21 @@ def classify_embedding_error(exc: BaseException) -> EmbeddingRateLimitError | Em
         for err in chain
         if isinstance(getattr(err, "status_code", None), int)
     )
+
+    is_daily_quota = (
+        "per_day" in lower
+        or "perday" in lower
+        or "requests per day" in lower
+        or "daily quota" in lower
+    )
+    if is_daily_quota:
+        return EmbeddingRateLimitError(
+            "The daily embedding request quota has been reached. "
+            "Please wait until your daily quota resets before retrying.",
+            code="GEMINI_DAILY_QUOTA_LIMITED",
+            retry_after_seconds=parse_retry_after_seconds(exc),
+            details={"provider_status": 429, "window": "24h"},
+        )
 
     is_rate_limit = (
         429 in status_codes
@@ -151,6 +217,7 @@ def classify_embedding_error(exc: BaseException) -> EmbeddingRateLimitError | Em
         return EmbeddingRateLimitError(
             "The embedding service is temporarily rate-limited. "
             "Your document was not fully indexed. Please try again later.",
+            code="GEMINI_RATE_LIMITED",
             retry_after_seconds=retry_after,
             details={"provider_status": 429},
         )
@@ -270,33 +337,66 @@ def embed_documents_batched(
     *,
     settings: Settings,
     limiter: EmbeddingRateLimiter | None = None,
+    quota_coordinator: QuotaCoordinator | None = None,
     sleep_fn: Callable[[float], None] = time.sleep,
 ) -> tuple[list[list[float]], EmbeddingBatchStats]:
-    """Embed ``texts`` in bounded, paced batches with retry on transient 429/5xx errors."""
+    """Embed ``texts`` in dynamic count+token batches with RPM/TPM/RPD budgeting & retries."""
     if not texts:
         return [], EmbeddingBatchStats(
             chunk_count=0,
             batch_count=0,
             total_attempts=0,
             retries=0,
+            estimated_tokens=0,
             embedding_dim=settings.gemini_embedding_dim,
+            batch_sizes=[],
         )
 
-    batch_size = max(1, min(100, settings.gemini_embedding_batch_size))
+    batches = split_token_aware_batches(
+        texts,
+        max_batch_size=settings.gemini_embedding_batch_size,
+        max_tokens_per_batch=settings.gemini_embedding_tokens_per_minute,
+    )
+    limits = embedding_quota_limits(settings)
     max_retries = settings.gemini_embedding_max_retries
     max_retry_seconds = float(settings.gemini_embedding_max_retry_seconds)
     active_limiter = limiter or get_shared_embedding_limiter(settings)
+    coordinator = quota_coordinator or QuotaCoordinator(
+        settings,
+        fallback=get_shared_local_quota(),
+    )
     use_batch_size = _supports_batch_size_kwarg(embeddings)
 
-    batches = [texts[i : i + batch_size] for i in range(0, len(texts), batch_size)]
     all_vectors: list[list[float]] = []
+    batch_sizes: list[int] = []
     total_attempts = 0
     total_retries = 0
+    total_est_tokens = 0
 
-    for batch_idx, batch in enumerate(batches, start=1):
+    for batch_idx, (batch, batch_tokens) in enumerate(batches, start=1):
+        batch_sizes.append(len(batch))
+        total_est_tokens += batch_tokens
         attempt = 0
         batch_retry_started_at = time.monotonic()
+
         while True:
+            # Reserve RPM + TPM + RPD budget BEFORE making any provider call (including retries).
+            reservation = coordinator.reserve_sync(
+                limits,
+                requests=1,
+                estimated_tokens=batch_tokens or estimate_batch_tokens(batch),
+            )
+            if not reservation.allowed:
+                if reservation.denied_code == "GEMINI_DAILY_QUOTA_LIMITED":
+                    raise quota_error_from_reservation(reservation, limits)
+
+                wait_s = float(reservation.retry_after_seconds or 1)
+                elapsed = time.monotonic() - batch_retry_started_at
+                if elapsed + wait_s > max_retry_seconds:
+                    raise quota_error_from_reservation(reservation, limits)
+                sleep_fn(wait_s)
+                continue
+
             attempt += 1
             total_attempts += 1
             active_limiter.acquire(sleep_fn=sleep_fn)
@@ -311,16 +411,18 @@ def embed_documents_batched(
                 elapsed = time.monotonic() - batch_retry_started_at
                 can_retry = (
                     classified.retryable
+                    and classified.code != "GEMINI_DAILY_QUOTA_LIMITED"
                     and attempt <= max_retries
                     and elapsed < max_retry_seconds
                 )
                 if not can_retry:
                     logger.warning(
-                        "Embedding batch failed: batch=%d/%d batch_size=%d "
+                        "Embedding batch failed: batch=%d/%d batch_size=%d est_tokens=%d "
                         "attempt=%d code=%s retryable=%s",
                         batch_idx,
                         len(batches),
                         len(batch),
+                        batch_tokens,
                         attempt,
                         classified.code,
                         classified.retryable,
@@ -336,7 +438,6 @@ def embed_documents_batched(
                 jitter = random.uniform(0.0, 0.5)
                 delay = min(base_delay + jitter, max(0.5, max_retry_seconds - elapsed))
 
-                # If provider insists we wait longer than our remaining budget, stop cleanly.
                 if provider_delay and provider_delay > (max_retry_seconds - elapsed):
                     raise classified from exc
 
@@ -368,12 +469,17 @@ def embed_documents_batched(
         batch_count=len(batches),
         total_attempts=total_attempts,
         retries=total_retries,
+        estimated_tokens=total_est_tokens,
         embedding_dim=settings.gemini_embedding_dim,
+        batch_sizes=batch_sizes,
     )
     logger.info(
-        "Embedding complete: chunks=%d batches=%d attempts=%d retries=%d dim=%d",
+        "Embedding complete: chunks=%d batches=%d sizes=%s est_tokens=%d "
+        "attempts=%d retries=%d dim=%d",
         stats.chunk_count,
         stats.batch_count,
+        stats.batch_sizes,
+        stats.estimated_tokens,
         stats.total_attempts,
         stats.retries,
         stats.embedding_dim,

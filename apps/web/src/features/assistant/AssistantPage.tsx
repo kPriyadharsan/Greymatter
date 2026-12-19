@@ -21,6 +21,7 @@ export function AssistantPage() {
     messagesLoading,
     messages,
     isStreaming,
+    quotaNotice,
     sendMessage,
     stopStreaming,
     startNewConversation,
@@ -223,6 +224,19 @@ export function AssistantPage() {
         </div>
 
         <div className="shrink-0 border-t border-[var(--border)] bg-[var(--bg)] px-4 py-3 lg:px-6">
+          {quotaNotice && (
+            <div
+              role="status"
+              className="mb-2 flex items-center justify-between gap-2 rounded-lg border border-[var(--warning)]/25 bg-[var(--warning-soft)] px-3 py-2 text-xs text-[var(--warning)]"
+            >
+              <span>{quotaNotice.message}</span>
+              {quotaNotice.retryAfterSeconds > 0 && (
+                <span className="shrink-0 font-mono tabular-nums">
+                  {quotaNotice.retryAfterSeconds}s
+                </span>
+              )}
+            </div>
+          )}
           <ChatComposer
             isStreaming={isStreaming}
             requireAuth={requireAuth}

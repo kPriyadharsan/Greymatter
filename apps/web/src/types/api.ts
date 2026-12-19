@@ -203,6 +203,8 @@ export interface LogoutResponse {
 export interface StreamErrorPayload {
   code: string;
   message: string;
+  retryable?: boolean;
+  retry_after_seconds?: number;
 }
 
 export interface ChatMessage {

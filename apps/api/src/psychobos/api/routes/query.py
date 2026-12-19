@@ -1,4 +1,4 @@
-"""Authenticated, owner-scoped RAG query and SSE streaming endpoints."""
+"""Authenticated, owner-scoped RAG query & SSE streaming with shared chat quota guards."""
 
 from __future__ import annotations
 
@@ -9,7 +9,13 @@ from typing import Any
 from fastapi import APIRouter, Depends
 from fastapi.responses import StreamingResponse
 
-from psychobos.api.deps import get_db_manager, get_rag_service, require_csrf, require_current_user
+from psychobos.api.deps import (
+    get_db_manager,
+    get_quota_coordinator,
+    get_rag_service,
+    require_csrf,
+    require_current_user,
+)
 from psychobos.api.schemas import (
     QueryRequest,
     QueryResponse,
@@ -20,6 +26,12 @@ from psychobos.db import DatabaseManager, classify_db_error
 from psychobos.db.models import UserRecord
 from psychobos.db.repositories import ConversationRepository, MessageRepository
 from psychobos.rag import DocumentNotFoundError, QueryFilters, RAGError, RAGService
+from psychobos.rag.quota import (
+    QuotaCoordinator,
+    chat_quota_limits,
+    estimate_tokens,
+    quota_error_from_reservation,
+)
 
 router = APIRouter(prefix="/api/v1/query", tags=["query"])
 
@@ -34,6 +46,18 @@ def _format_sse(event: str, data: object) -> str:
     return f"event: {event}\ndata: {json.dumps(data)}\n\n"
 
 
+def _estimate_chat_tokens(rag: RAGService, payload: QueryRequest) -> int:
+    # Estimate prompt overhead + top_k chunk text + max output tokens conservatively.
+    top_k = payload.top_k or rag.settings.default_top_k
+    context_estimate = top_k * estimate_tokens("x" * rag.settings.chunk_size)
+    return (
+        estimate_tokens(payload.question)
+        + context_estimate
+        + rag.settings.gemini_chat_max_output_tokens
+        + 250  # system prompt & XML framing overhead
+    )
+
+
 @router.post("", response_model=QueryResponse)
 async def query_rag(
     payload: QueryRequest,
@@ -41,9 +65,20 @@ async def query_rag(
     _csrf: None = Depends(require_csrf),
     rag: RAGService = Depends(get_rag_service),
     db: DatabaseManager = Depends(get_db_manager),
+    quota: QuotaCoordinator = Depends(get_quota_coordinator),
 ) -> QueryResponse:
-    """Run semantic retrieval scoped strictly to the verified session user."""
+    """Run semantic retrieval & Gemini generation within shared chat RPM/TPM/RPD budgets."""
     conv_id = payload.conversation_id
+
+    # Reserve chat quota BEFORE persisting user messages or calling Gemini.
+    limits = chat_quota_limits(rag.settings)
+    reservation = await quota.reserve_async(
+        limits,
+        requests=1,
+        estimated_tokens=_estimate_chat_tokens(rag, payload),
+    )
+    if not reservation.allowed:
+        raise quota_error_from_reservation(reservation, limits)
 
     if conv_id is not None:
         try:
@@ -128,9 +163,39 @@ async def stream_query_rag(
     _csrf: None = Depends(require_csrf),
     rag: RAGService = Depends(get_rag_service),
     db: DatabaseManager = Depends(get_db_manager),
+    quota: QuotaCoordinator = Depends(get_quota_coordinator),
 ) -> StreamingResponse:
-    """Stream citations and tokens scoped strictly to the verified session user."""
+    """Stream citations & tokens; emits sanitized pre-stream SSE error if quota is exhausted."""
     conv_id = payload.conversation_id
+
+    limits = chat_quota_limits(rag.settings)
+    reservation = await quota.reserve_async(
+        limits,
+        requests=1,
+        estimated_tokens=_estimate_chat_tokens(rag, payload),
+    )
+    if not reservation.allowed:
+        err = quota_error_from_reservation(reservation, limits)
+
+        async def quota_error_stream() -> AsyncIterator[str]:
+            yield _format_sse(
+                "error",
+                {
+                    "code": err.code,
+                    "message": err.message,
+                    "retryable": True,
+                    "retry_after_seconds": err.retry_after_seconds,
+                },
+            )
+
+        return StreamingResponse(
+            quota_error_stream(),
+            media_type="text/event-stream",
+            headers={
+                "Cache-Control": "no-cache",
+                "X-Accel-Buffering": "no",
+            },
+        )
 
     if conv_id is not None:
         try:

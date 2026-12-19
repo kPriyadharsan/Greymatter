@@ -56,16 +56,25 @@ class Settings(BaseSettings):
     zilliz_cloud_token: str | None = None
     milvus_collection_name: str = "psychobos_documents"
 
-    # Gemini
+    # Gemini — Embeddings
     google_api_key: str | None = None
-    gemini_chat_model: str = ""
     gemini_embedding_model: str = "gemini-embedding-001"
     gemini_embedding_dim: int = Field(default=768, gt=0, le=3072)
     gemini_embedding_batch_size: int = Field(default=100, ge=1, le=100)
     gemini_embedding_max_concurrency: int = Field(default=1, ge=1, le=10)
     gemini_embedding_max_retries: int = Field(default=3, ge=0, le=10)
     gemini_embedding_requests_per_minute: int = Field(default=60, ge=1, le=6000)
+    gemini_embedding_tokens_per_minute: int = Field(default=20000, ge=100, le=10_000_000)
+    gemini_embedding_requests_per_day: int = Field(default=900, ge=1, le=1_000_000)
     gemini_embedding_max_retry_seconds: int = Field(default=60, ge=1, le=300)
+
+    # Gemini — Chat
+    gemini_chat_model: str = ""
+    gemini_chat_requests_per_minute: int = Field(default=3, ge=1, le=6000)
+    gemini_chat_tokens_per_minute: int = Field(default=200000, ge=1000, le=50_000_000)
+    gemini_chat_requests_per_day: int = Field(default=15, ge=1, le=1_000_000)
+    gemini_chat_max_output_tokens: int = Field(default=1024, ge=64, le=8192)
+    gemini_quota_local_fallback: bool = True
 
     # Chunking & retrieval
     chunk_size: int = Field(default=1000, gt=0)

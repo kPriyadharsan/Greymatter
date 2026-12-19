@@ -59,21 +59,23 @@ class GenerationError(RAGError):
 
 
 class EmbeddingRateLimitError(RAGError):
-    """Raised when Gemini embedding quota (HTTP 429) is exhausted after bounded retries."""
+    """Raised when Gemini embedding/chat quota (RPM, TPM, or RPD) is exhausted."""
 
     code = "GEMINI_RATE_LIMITED"
 
     def __init__(
         self,
         message: str = (
-            "The embedding service is temporarily rate-limited. "
-            "Your document was not fully indexed. Please try again later."
+            "The AI service is temporarily rate-limited. "
+            "Please try again after the indicated delay."
         ),
         *,
+        code: str = "GEMINI_RATE_LIMITED",
         retry_after_seconds: int | None = None,
         details: dict[str, Any] | None = None,
     ) -> None:
         super().__init__(message, details=details)
+        self.code = code
         self.retryable = True
         self.retry_after_seconds = retry_after_seconds
 
