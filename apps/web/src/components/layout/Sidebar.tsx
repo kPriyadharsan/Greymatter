@@ -1,13 +1,13 @@
 import {
   BookOpen,
   LayoutDashboard,
-  MessageSquareText,
   PanelLeftClose,
   PanelLeftOpen,
-  Settings,
+  Upload,
   X,
 } from "lucide-react";
 import { NavLink } from "react-router-dom";
+import { PsychobosLogo } from "@/components/layout/PsychobosLogo";
 import { cn } from "@/lib/format";
 import type { HealthResponse } from "@/types/api";
 
@@ -16,15 +16,14 @@ interface SidebarProps {
   mobileOpen: boolean;
   onToggleCollapse: () => void;
   onCloseMobile: () => void;
-  health: HealthResponse | null;
-  healthError: string | null;
+  health?: HealthResponse | null;
+  healthError?: string | null;
 }
 
 const navItems = [
   { to: "/", label: "Dashboard", icon: LayoutDashboard, end: true },
+  { to: "/upload", label: "Upload", icon: Upload, end: false },
   { to: "/knowledge-base", label: "My Library", icon: BookOpen, end: false },
-  { to: "/assistant", label: "AI Assistant", icon: MessageSquareText, end: false },
-  { to: "/settings", label: "Settings", icon: Settings, end: false },
 ] as const;
 
 export function Sidebar({
@@ -32,65 +31,41 @@ export function Sidebar({
   mobileOpen,
   onToggleCollapse,
   onCloseMobile,
-  health,
-  healthError,
 }: SidebarProps) {
-  const allReady = Boolean(
-    health?.vector_db.ready && health?.database.ready && health?.database.migrations_ready,
-  );
-  const statusColor = allReady
-    ? "bg-[var(--brand)]"
-    : healthError || health?.status === "degraded"
-      ? "bg-[var(--danger)]"
-      : "bg-[var(--warning)]";
-
-  const statusLabel = allReady
-    ? "All services ready"
-    : health?.status === "degraded"
-      ? !health.database.ready
-        ? "PostgreSQL unavailable"
-        : !health.database.migrations_ready
-          ? "Migrations required"
-          : "Zilliz Cloud degraded"
-      : healthError
-        ? "API offline"
-        : "Checking API…";
-
   const sidebarBody = (
-    <div className="flex h-full flex-col">
-      {/* Brand header */}
+    <div className="flex h-full flex-col bg-[var(--sidebar-bg)]">
+      {/* Brand area */}
       <div
         className={cn(
-          "flex h-14 shrink-0 items-center border-b border-[var(--border)] px-3.5",
+          "flex h-16 shrink-0 items-center px-4",
           collapsed ? "lg:justify-center lg:px-2" : "justify-between",
         )}
       >
-        <div className={cn("flex items-center gap-2.5 overflow-hidden", collapsed && "lg:gap-0")}>
-          <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-[var(--accent)] text-[var(--accent-fg)]">
-            <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" aria-hidden="true">
-              <path
-                d="M6.5 6h6.4a3.9 3.9 0 0 1 0 7.8H9.7V18H6.5V6Zm3.2 2.9v2h3a1 1 0 0 0 0-2h-3Z"
-                fill="currentColor"
-              />
-              <circle cx="17.5" cy="16.5" r="2" fill="var(--brand)" />
-            </svg>
-          </div>
+        <NavLink
+          to="/"
+          onClick={onCloseMobile}
+          className={cn(
+            "flex items-center gap-2.5 overflow-hidden focus:outline-none",
+            collapsed && "lg:gap-0",
+          )}
+        >
+          <PsychobosLogo size="md" />
           <span
             className={cn(
-              "truncate text-sm font-semibold tracking-tight text-[var(--text)]",
+              "truncate text-[15px] font-semibold tracking-tight text-[var(--text)]",
               collapsed && "lg:hidden",
             )}
           >
             PSYCHOBOS
           </span>
-        </div>
+        </NavLink>
 
         {/* Mobile close button */}
         <button
           type="button"
           onClick={onCloseMobile}
           aria-label="Close navigation menu"
-          className="rounded-md p-1 text-[var(--text-muted)] hover:bg-[var(--surface-hover)] hover:text-[var(--text)] lg:hidden"
+          className="rounded-lg p-1.5 text-[var(--text-secondary)] transition-colors hover:bg-[var(--surface-hover)] hover:text-[var(--text)] lg:hidden"
         >
           <X className="h-4 w-4" />
         </button>
@@ -101,15 +76,15 @@ export function Sidebar({
             type="button"
             onClick={onToggleCollapse}
             aria-label="Collapse sidebar"
-            className="hidden rounded-md p-1 text-[var(--text-muted)] hover:bg-[var(--surface-hover)] hover:text-[var(--text)] lg:inline-flex"
+            className="hidden rounded-lg p-1.5 text-[var(--text-muted)] transition-colors hover:bg-[var(--surface-hover)] hover:text-[var(--text)] lg:inline-flex"
           >
             <PanelLeftClose className="h-4 w-4" />
           </button>
         )}
       </div>
 
-      {/* Navigation */}
-      <nav aria-label="Primary navigation" className="flex-1 space-y-1 p-2.5">
+      {/* Minimal core navigation */}
+      <nav aria-label="Primary navigation" className="flex-1 space-y-1 px-3 py-2">
         {navItems.map(({ to, label, icon: Icon, end }) => (
           <NavLink
             key={to}
@@ -119,15 +94,15 @@ export function Sidebar({
             title={collapsed ? label : undefined}
             className={({ isActive }) =>
               cn(
-                "flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-sm font-medium transition-colors duration-150",
+                "flex items-center gap-2.5 rounded-[10px] px-3 py-2 text-[14px] font-medium transition-colors duration-150",
                 collapsed && "lg:justify-center lg:px-0",
                 isActive
-                  ? "bg-[var(--surface-muted)] text-[var(--text)]"
-                  : "text-[var(--text-secondary)] hover:bg-[var(--surface-hover)] hover:text-[var(--text)]",
+                  ? "bg-[var(--surface-hover)] text-[var(--text)]"
+                  : "text-[var(--text-secondary)] hover:bg-[var(--surface-hover)]/70 hover:text-[var(--text)]",
               )
             }
           >
-            <Icon className="h-4 w-4 shrink-0" />
+            <Icon className="h-[18px] w-[18px] shrink-0" strokeWidth={1.75} />
             <span className={cn("truncate", collapsed && "lg:hidden")}>{label}</span>
           </NavLink>
         ))}
@@ -135,37 +110,17 @@ export function Sidebar({
 
       {/* Expand button when collapsed on desktop */}
       {collapsed && (
-        <div className="hidden justify-center pb-2 lg:flex">
+        <div className="hidden justify-center pb-4 lg:flex">
           <button
             type="button"
             onClick={onToggleCollapse}
             aria-label="Expand sidebar"
-            className="rounded-md p-2 text-[var(--text-muted)] hover:bg-[var(--surface-hover)] hover:text-[var(--text)]"
+            className="rounded-lg p-2 text-[var(--text-muted)] transition-colors hover:bg-[var(--surface-hover)] hover:text-[var(--text)]"
           >
             <PanelLeftOpen className="h-4 w-4" />
           </button>
         </div>
       )}
-
-      {/* Backend status footer */}
-      <div
-        className={cn(
-          "border-t border-[var(--border)] px-3.5 py-3",
-          collapsed && "lg:flex lg:justify-center lg:px-2",
-        )}
-      >
-        <div className="flex items-center gap-2 overflow-hidden" title={statusLabel}>
-          <span className={cn("h-2 w-2 shrink-0 rounded-full", statusColor)} />
-          <span
-            className={cn(
-              "truncate text-xs text-[var(--text-muted)]",
-              collapsed && "lg:hidden",
-            )}
-          >
-            {statusLabel}
-          </span>
-        </div>
-      </div>
     </div>
   );
 
@@ -174,8 +129,8 @@ export function Sidebar({
       {/* Desktop rail */}
       <aside
         className={cn(
-          "hidden shrink-0 border-r border-[var(--border)] bg-[var(--surface)] transition-[width] duration-200 lg:block",
-          collapsed ? "w-14" : "w-60",
+          "hidden shrink-0 border-r border-[var(--border)] bg-[var(--sidebar-bg)] transition-[width] duration-200 lg:block",
+          collapsed ? "w-16" : "w-60",
         )}
       >
         {sidebarBody}
@@ -190,11 +145,11 @@ export function Sidebar({
           aria-label="Navigation menu"
         >
           <div
-            className="fixed inset-0 bg-black/40"
+            className="fixed inset-0 bg-black/25 backdrop-blur-[1px]"
             onClick={onCloseMobile}
             aria-hidden="true"
           />
-          <aside className="relative z-10 w-64 max-w-[80vw] border-r border-[var(--border)] bg-[var(--surface)] shadow-xl">
+          <aside className="relative z-10 w-64 max-w-[80vw] border-r border-[var(--border)] bg-[var(--sidebar-bg)] shadow-lg">
             {sidebarBody}
           </aside>
         </div>

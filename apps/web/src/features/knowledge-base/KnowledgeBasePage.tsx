@@ -118,15 +118,16 @@ export function KnowledgeBasePage({ onMutated }: KnowledgeBasePageProps) {
       <section className="space-y-4">
         <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
           <div>
-            <h2 className="text-sm font-semibold text-[var(--text)]">
+            <h2 className="text-[28px] font-semibold tracking-tight text-[var(--text)] sm:text-[32px]">
               My Library{" "}
               {!loading && !error && (
-                <span className="font-normal text-[var(--text-muted)] tabular-nums">({total})</span>
+                <span className="text-[20px] font-normal text-[var(--text-muted)] tabular-nums">
+                  ({total})
+                </span>
               )}
             </h2>
-            <p className="text-xs text-[var(--text-muted)]">
-              Your private 2D digital bookshelf. Click any cover to inspect metadata, edit details,
-              or review version history.
+            <p className="mt-1 text-[14px] text-[var(--text-secondary)]">
+              All your uploaded documents, organized in one place.
             </p>
           </div>
 

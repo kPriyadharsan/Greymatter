@@ -3,17 +3,22 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>PSYCHOBOS — Document Intelligence & RAG Workspace</title>
+    <title>PSYCHOBOS — Your AI Document Library</title>
     <meta
       name="description"
-      content="PSYCHOBOS document intelligence workspace powered by FastAPI, LangChain, Zilliz Cloud, and Gemini."
+      content="Upload a PDF, TXT, or Markdown file, then ask questions and get clear answers based on your documents."
+    />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Geist+Mono:wght@400;500&family=Geist:wght@400;500;600;700&display=swap"
+      rel="stylesheet"
     />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <script>
       (() => {
         const stored = localStorage.getItem("psychobos-theme");
-        const prefersDark = window.matchMedia("(prefers-color-scheme: dark)").matches;
-        if (stored === "dark" || (!stored && prefersDark)) {
+        if (stored === "dark") {
           document.documentElement.classList.add("dark");
         }
       })();

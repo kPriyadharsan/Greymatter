@@ -6,6 +6,7 @@ import { AssistantPage } from "@/features/assistant/AssistantPage";
 import { DashboardPage } from "@/features/dashboard/DashboardPage";
 import { KnowledgeBasePage } from "@/features/knowledge-base/KnowledgeBasePage";
 import { SettingsPage } from "@/features/settings/SettingsPage";
+import { UploadPage } from "@/features/upload/UploadPage";
 import { useHealth } from "@/hooks/useHealth";
 import { useTheme } from "@/hooks/useTheme";
 
@@ -23,15 +24,10 @@ export function App() {
           healthError={healthError}
         >
           <Routes>
+            <Route path="/" element={<DashboardPage />} />
             <Route
-              path="/"
-              element={
-                <DashboardPage
-                  health={health}
-                  healthLoading={healthLoading}
-                  healthError={healthError}
-                />
-              }
+              path="/upload"
+              element={<UploadPage onMutated={() => void refreshHealth()} />}
             />
             <Route
               path="/knowledge-base"

@@ -12,7 +12,7 @@ import {
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Spinner } from "@/components/ui/Spinner";
-import { formatBytes, formatDateTime, truncateId } from "@/lib/format";
+import { formatBytes, formatDateTime } from "@/lib/format";
 import {
   ApiError,
   listDocumentVersions,
@@ -161,8 +161,8 @@ export function DocumentDetailDrawer({
             <h2 className="truncate text-sm font-semibold text-[var(--text)]">
               {doc.title || doc.filename}
             </h2>
-            <p className="mt-0.5 truncate font-mono text-[11px] text-[var(--text-muted)]">
-              {doc.filename} · {truncateId(doc.doc_id)}
+            <p className="mt-0.5 truncate text-[12px] text-[var(--text-secondary)]">
+              {doc.filename}
             </p>
           </div>
           <Button variant="ghost" size="icon" onClick={onClose} aria-label="Close details">
