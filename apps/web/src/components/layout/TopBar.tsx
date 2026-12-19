@@ -1,6 +1,8 @@
-import { Menu, Moon, Sun } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { LogOut, Menu, Moon, Sun, User as UserIcon } from "lucide-react";
 import { useLocation } from "react-router-dom";
 import { Button } from "@/components/ui/Button";
+import { useAuth } from "@/contexts/AuthContext";
 import type { Theme } from "@/hooks/useTheme";
 
 interface TopBarProps {
@@ -30,6 +32,21 @@ const routeMeta: Record<string, { title: string; subtitle: string }> = {
 
 export function TopBar({ theme, onToggleTheme, onOpenMobileMenu }: TopBarProps) {
   const { pathname } = useLocation();
+  const { user, isAuthenticated, isLoading, openSignInModal, signOut } = useAuth();
+  const [menuOpen, setMenuOpen] = useState(false);
+  const menuRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!menuOpen) return;
+    const onDocClick = (event: MouseEvent) => {
+      if (menuRef.current && !menuRef.current.contains(event.target as Node)) {
+        setMenuOpen(false);
+      }
+    };
+    document.addEventListener("mousedown", onDocClick);
+    return () => document.removeEventListener("mousedown", onDocClick);
+  }, [menuOpen]);
+
   const meta = routeMeta[pathname] ?? {
     title: "PSYCHOBOS",
     subtitle: "Document intelligence workspace",
@@ -65,6 +82,57 @@ export function TopBar({ theme, onToggleTheme, onOpenMobileMenu }: TopBarProps) 
         >
           {theme === "dark" ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
         </Button>
+
+        {!isLoading &&
+          (isAuthenticated && user ? (
+            <div className="relative" ref={menuRef}>
+              <button
+                type="button"
+                onClick={() => setMenuOpen((prev) => !prev)}
+                className="inline-flex h-8 items-center gap-2 rounded-lg border border-[var(--border)] bg-[var(--surface)] px-2 text-xs font-medium text-[var(--text)] hover:bg-[var(--surface-hover)]"
+                aria-label="Account menu"
+                aria-expanded={menuOpen}
+              >
+                {user.picture_url ? (
+                  <img
+                    src={user.picture_url}
+                    alt={user.display_name}
+                    className="h-5 w-5 rounded-full object-cover"
+                    referrerPolicy="no-referrer"
+                  />
+                ) : (
+                  <UserIcon className="h-4 w-4 text-[var(--text-muted)]" />
+                )}
+                <span className="hidden max-w-[140px] truncate sm:inline">{user.display_name}</span>
+              </button>
+
+              {menuOpen && (
+                <div className="absolute right-0 z-30 mt-2 w-60 rounded-xl border border-[var(--border)] bg-[var(--surface)] p-2 shadow-lg">
+                  <div className="border-b border-[var(--border)] px-2.5 py-2">
+                    <p className="truncate text-xs font-semibold text-[var(--text)]">
+                      {user.display_name}
+                    </p>
+                    <p className="truncate text-[11px] text-[var(--text-muted)]">{user.email}</p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMenuOpen(false);
+                      void signOut();
+                    }}
+                    className="mt-1 flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-xs text-[var(--text-secondary)] hover:bg-[var(--surface-hover)] hover:text-[var(--danger)]"
+                  >
+                    <LogOut className="h-3.5 w-3.5" />
+                    Sign out
+                  </button>
+                </div>
+              )}
+            </div>
+          ) : (
+            <Button variant="primary" size="sm" onClick={openSignInModal}>
+              Sign in
+            </Button>
+          ))}
       </div>
     </header>
   );

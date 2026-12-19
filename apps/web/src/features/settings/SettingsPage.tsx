@@ -212,7 +212,10 @@ export function SettingsPage({
             label="Architecture"
             value="React + Vite → FastAPI → RAG Package → LangChain → Zilliz Cloud + Gemini + Neon PostgreSQL"
           />
-          <Row label="Authentication" value="Not yet implemented (planned milestone)" />
+          <Row
+            label="Authentication"
+            value="Google OAuth only (openid, email, profile) — opaque server sessions"
+          />
         </div>
       </Card>
     </div>

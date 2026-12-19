@@ -33,16 +33,19 @@ def test_query_and_filter_by_tag(rag_service: RAGService) -> None:
     rag_service.ingest_bytes(
         b"FastAPI handles HTTP validation and SSE streaming endpoints.",
         filename="api.md",
+        user_id="u-1",
         tags=["api"],
     )
     rag_service.ingest_bytes(
         b"Gemini embeddings convert text chunks into dense vectors.",
         filename="gemini.md",
+        user_id="u-1",
         tags=["llm"],
     )
 
     result = rag_service.query(
         "How does FastAPI stream responses?",
+        user_id="u-1",
         top_k=3,
         filters=QueryFilters(tags=["api"]),
     )
@@ -73,8 +76,12 @@ def test_list_get_delete_document(rag_service: RAGService) -> None:
 
 
 def test_stream_query_events(rag_service: RAGService) -> None:
-    rag_service.ingest_bytes(b"LangChain orchestrates chunking and retrieval.", filename="lc.txt")
-    events = list(rag_service.stream_query("What does LangChain do?", top_k=2))
+    rag_service.ingest_bytes(
+        b"LangChain orchestrates chunking and retrieval.",
+        filename="lc.txt",
+        user_id="u-1",
+    )
+    events = list(rag_service.stream_query("What does LangChain do?", user_id="u-1", top_k=2))
     names = [name for name, _ in events]
     assert names[0] == "sources"
     assert "token" in names

@@ -17,6 +17,8 @@ anyio==4.16.0
     #   langsmith
     #   starlette
     #   watchfiles
+authlib==1.9.12
+    # via psychobos
 cachetools==8.0.5
     # via pymilvus
 certifi==2026.11.20
@@ -34,7 +36,10 @@ click==8.5.1
 colorama==0.4.6 ; sys_platform == 'win32'
     # via typer
 cryptography==51.0.1
-    # via google-auth
+    # via
+    #   authlib
+    #   google-auth
+    #   joserfc
 distro==1.9.0
     # via
     #   google-genai
@@ -78,6 +83,8 @@ idna==3.22
     #   httpx
     #   httpx2
     #   requests
+joserfc==1.8.0
+    # via authlib
 jsonpatch==1.49
     # via langchain-core
 jsonpointer==3.12

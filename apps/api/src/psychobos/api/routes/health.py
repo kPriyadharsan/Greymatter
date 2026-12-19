@@ -1,10 +1,10 @@
-"""Health and readiness endpoint reporting Zilliz Cloud and PostgreSQL independently."""
+"""Health endpoint: minimal public liveness; full diagnostics only for authenticated users."""
 
 from __future__ import annotations
 
 from fastapi import APIRouter, Depends, Response, status
 
-from psychobos.api.deps import get_db_manager, get_rag_service
+from psychobos.api.deps import get_db_manager, get_optional_user, get_rag_service
 from psychobos.api.schemas import (
     DatabaseHealth,
     HealthResponse,
@@ -12,6 +12,7 @@ from psychobos.api.schemas import (
     VectorDbHealth,
 )
 from psychobos.db import DatabaseManager
+from psychobos.db.models import UserRecord
 from psychobos.rag import RAGService
 
 router = APIRouter(tags=["health"])
@@ -22,8 +23,9 @@ async def health_check(
     response: Response,
     rag: RAGService = Depends(get_rag_service),
     db: DatabaseManager = Depends(get_db_manager),
+    user: UserRecord | None = Depends(get_optional_user),
 ) -> HealthResponse:
-    """Report liveness, Zilliz Cloud readiness, PostgreSQL readiness, and safe model IDs."""
+    """Report liveness publicly; include detailed diagnostics only when signed in."""
     info = rag.health()
     db_info = await db.check_health()
     db_healthy = bool(db_info["ready"] and db_info["migrations_ready"])
@@ -31,6 +33,32 @@ async def health_check(
 
     if not overall_ok:
         response.status_code = status.HTTP_503_SERVICE_UNAVAILABLE
+
+    if user is None:
+        return HealthResponse(
+            status="ok" if overall_ok else "degraded",
+            gemini_configured=info.gemini_configured,
+            vector_db=VectorDbHealth(
+                provider="Zilliz Cloud",
+                collection="restricted",
+                ready=info.ready,
+                vector_dim=None,
+                points_count=None,
+                detail=None,
+            ),
+            database=DatabaseHealth(
+                provider="PostgreSQL",
+                ready=bool(db_info["ready"]),
+                migrations_ready=bool(db_info["migrations_ready"]),
+                server_version=None,
+                detail=None,
+            ),
+            models=ModelsHealth(
+                chat="restricted",
+                embedding="restricted",
+                embedding_dim=info.embedding_dim,
+            ),
+        )
 
     return HealthResponse(
         status="ok" if overall_ok else "degraded",

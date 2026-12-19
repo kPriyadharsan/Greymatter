@@ -5,12 +5,14 @@ import { MessageBubble } from "@/components/chat/MessageBubble";
 import { Button } from "@/components/ui/Button";
 import { Modal } from "@/components/ui/Modal";
 import { Spinner } from "@/components/ui/Spinner";
+import { useAuth } from "@/contexts/AuthContext";
 import { useAssistant } from "@/hooks/useAssistant";
 import { useDocuments } from "@/hooks/useDocuments";
 import { cn, formatRelativeDate } from "@/lib/format";
 import type { ConversationSummary } from "@/types/api";
 
 export function AssistantPage() {
+  const { isAuthenticated, openSignInModal } = useAuth();
   const {
     conversations,
     activeConversationId,
@@ -25,8 +27,16 @@ export function AssistantPage() {
     selectConversation,
     removeConversation,
     refreshConversations,
-  } = useAssistant();
-  const { documents } = useDocuments({ limit: 100 });
+  } = useAssistant(isAuthenticated);
+  const { documents } = useDocuments({ limit: 100, enabled: isAuthenticated });
+
+  const requireAuth = () => {
+    if (!isAuthenticated) {
+      openSignInModal();
+      return false;
+    }
+    return true;
+  };
   const endRef = useRef<HTMLDivElement>(null);
   const [deleteTarget, setDeleteTarget] = useState<ConversationSummary | null>(null);
   const [deleting, setDeleting] = useState(false);
@@ -65,14 +75,30 @@ export function AssistantPage() {
             <History className="h-3.5 w-3.5" />
             <span>History</span>
           </div>
-          <Button variant="secondary" size="sm" onClick={startNewConversation}>
+          <Button
+            variant="secondary"
+            size="sm"
+            onClick={() => {
+              if (!requireAuth()) return;
+              startNewConversation();
+            }}
+          >
             <Plus className="h-3.5 w-3.5" />
             New
           </Button>
         </div>
 
         <div className="flex-1 overflow-y-auto p-2">
-          {historyLoading && conversations.length === 0 ? (
+          {!isAuthenticated ? (
+            <div className="space-y-2 px-2 py-6 text-center">
+              <p className="text-xs text-[var(--text-muted)]">
+                Sign in with Google to view saved conversations.
+              </p>
+              <Button variant="primary" size="sm" onClick={openSignInModal}>
+                Sign in
+              </Button>
+            </div>
+          ) : historyLoading && conversations.length === 0 ? (
             <div className="flex items-center justify-center gap-2 py-8 text-xs text-[var(--text-muted)]">
               <Spinner />
               Loading…
@@ -199,6 +225,7 @@ export function AssistantPage() {
         <div className="shrink-0 border-t border-[var(--border)] bg-[var(--bg)] px-4 py-3 lg:px-6">
           <ChatComposer
             isStreaming={isStreaming}
+            requireAuth={requireAuth}
             onSend={(question, options) =>
               void sendMessage(question, {
                 topK: options.topK,

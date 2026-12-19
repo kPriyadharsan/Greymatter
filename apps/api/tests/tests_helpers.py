@@ -155,6 +155,10 @@ class FakeMilvusClient:
     def _matches(self, row: dict[str, Any], expr: str) -> bool:
         if not expr:
             return True
+        if 'user_id == "' in expr:
+            target_uid = expr.split('user_id == "', 1)[1].split('"', 1)[0]
+            if row.get("user_id") != target_uid:
+                return False
         if 'doc_id == "' in expr:
             target = expr.split('doc_id == "', 1)[1].split('"', 1)[0]
             if row.get("doc_id") != target:

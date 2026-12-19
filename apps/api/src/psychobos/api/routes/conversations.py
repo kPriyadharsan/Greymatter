@@ -1,4 +1,4 @@
-"""Persistent conversation CRUD endpoints backed by Neon PostgreSQL."""
+"""Authenticated, owner-scoped conversation CRUD endpoints."""
 
 from __future__ import annotations
 
@@ -6,7 +6,7 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, Query, status
 
-from psychobos.api.deps import get_db_manager
+from psychobos.api.deps import get_db_manager, require_csrf, require_current_user
 from psychobos.api.schemas import (
     ConversationCreateRequest,
     ConversationDetailResponse,
@@ -17,6 +17,7 @@ from psychobos.api.schemas import (
     SourceCitationResponse,
 )
 from psychobos.db import DatabaseManager, classify_db_error
+from psychobos.db.models import UserRecord
 from psychobos.db.repositories import ConversationRepository, MessageRepository
 from psychobos.rag import DocumentNotFoundError, RAGError
 
@@ -30,13 +31,16 @@ router = APIRouter(prefix="/api/v1/conversations", tags=["conversations"])
 )
 async def create_conversation(
     payload: ConversationCreateRequest | None = None,
+    user: UserRecord = Depends(require_current_user),
+    _csrf: None = Depends(require_csrf),
     db: DatabaseManager = Depends(get_db_manager),
 ) -> ConversationSummaryResponse:
-    """Create a new persisted conversation."""
+    """Create a new conversation owned by the verified session user."""
     try:
         async with db.session() as session:
             record = await ConversationRepository(session).create(
-                title=payload.title if payload else None
+                user_id=user.id,
+                title=payload.title if payload else None,
             )
     except RAGError:
         raise
@@ -55,12 +59,14 @@ async def create_conversation(
 async def list_conversations(
     limit: int = Query(default=50, ge=1, le=200),
     offset: int = Query(default=0, ge=0),
+    user: UserRecord = Depends(require_current_user),
     db: DatabaseManager = Depends(get_db_manager),
 ) -> ConversationListResponse:
-    """List recent conversations ordered by last update."""
+    """List conversations owned by the authenticated user."""
     try:
         async with db.session() as session:
             items, total = await ConversationRepository(session).list_conversations(
+                user_id=user.id,
                 limit=limit,
                 offset=offset,
             )
@@ -88,12 +94,13 @@ async def list_conversations(
 @router.get("/{conversation_id}", response_model=ConversationDetailResponse)
 async def get_conversation(
     conversation_id: UUID,
+    user: UserRecord = Depends(require_current_user),
     db: DatabaseManager = Depends(get_db_manager),
 ) -> ConversationDetailResponse:
-    """Return a conversation and all persisted messages in sequence order."""
+    """Return an owned conversation and its ordered messages (404 otherwise)."""
     try:
         async with db.session() as session:
-            conv = await ConversationRepository(session).get(conversation_id)
+            conv = await ConversationRepository(session).get(conversation_id, user_id=user.id)
             if conv is None:
                 raise DocumentNotFoundError(f"Conversation '{conversation_id}' not found.")
             msgs = await MessageRepository(session).list_by_conversation(conversation_id)
@@ -130,12 +137,17 @@ async def get_conversation(
 @router.delete("/{conversation_id}", response_model=DeleteConversationResponse)
 async def delete_conversation(
     conversation_id: UUID,
+    user: UserRecord = Depends(require_current_user),
+    _csrf: None = Depends(require_csrf),
     db: DatabaseManager = Depends(get_db_manager),
 ) -> DeleteConversationResponse:
-    """Delete a conversation and cascade-delete all its messages."""
+    """Delete an owned conversation and cascade-delete all its messages."""
     try:
         async with db.session() as session:
-            deleted = await ConversationRepository(session).delete(conversation_id)
+            deleted = await ConversationRepository(session).delete(
+                conversation_id,
+                user_id=user.id,
+            )
     except RAGError:
         raise
     except Exception as exc:

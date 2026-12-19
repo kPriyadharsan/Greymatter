@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { Spinner } from "@/components/ui/Spinner";
+import { useAuth } from "@/contexts/AuthContext";
 import { useDocuments } from "@/hooks/useDocuments";
 
 interface KnowledgeBasePageProps {
@@ -13,11 +14,21 @@ interface KnowledgeBasePageProps {
 }
 
 export function KnowledgeBasePage({ onMutated }: KnowledgeBasePageProps) {
+  const { isAuthenticated, openSignInModal } = useAuth();
   const [tagFilter, setTagFilter] = useState("");
   const { documents, total, loading, error, refresh, remove } = useDocuments({
     limit: 100,
     tag: tagFilter.trim() || undefined,
+    enabled: isAuthenticated,
   });
+
+  const requireAuth = () => {
+    if (!isAuthenticated) {
+      openSignInModal();
+      return false;
+    }
+    return true;
+  };
 
   const handleUploaded = () => {
     void refresh();
@@ -40,7 +51,7 @@ export function KnowledgeBasePage({ onMutated }: KnowledgeBasePageProps) {
             Zilliz Cloud.
           </p>
         </div>
-        <FileDropzone onUploaded={handleUploaded} />
+        <FileDropzone onUploaded={handleUploaded} requireAuth={requireAuth} />
       </Card>
 
       {/* Indexed documents section */}
@@ -84,7 +95,18 @@ export function KnowledgeBasePage({ onMutated }: KnowledgeBasePageProps) {
           </div>
         </div>
 
-        {loading ? (
+        {!isAuthenticated ? (
+          <EmptyState
+            icon={<BookOpen className="h-5 w-5" />}
+            title="Sign in to access your documents"
+            description="Your knowledge base is private to your Google account. Continue with Google to view, upload, or delete documents."
+            action={
+              <Button variant="primary" size="sm" onClick={openSignInModal}>
+                Continue with Google
+              </Button>
+            }
+          />
+        ) : loading ? (
           <Card className="flex items-center justify-center gap-2 py-12 text-xs text-[var(--text-muted)]">
             <Spinner />
             Loading indexed documents…

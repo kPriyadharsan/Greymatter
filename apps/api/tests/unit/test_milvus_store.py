@@ -44,8 +44,12 @@ def test_create_milvus_client_rejects_placeholders() -> None:
 
 def test_build_milvus_filter() -> None:
     assert build_milvus_filter(None) is None
-    expr = build_milvus_filter(QueryFilters(doc_ids=["d1", 'd"2'], tags=["finance"]))
+    expr = build_milvus_filter(
+        QueryFilters(doc_ids=["d1", 'd"2'], tags=["finance"]),
+        user_id="u-1",
+    )
     assert expr is not None
+    assert 'user_id == "u-1"' in expr
     assert 'doc_id in ["d1", "d\\"2"]' in expr
     assert 'json_contains_any(tags, ["finance"])' in expr
 
@@ -65,6 +69,7 @@ def test_milvus_store_full_lifecycle() -> None:
             page_content="Zilliz Cloud runs managed Milvus vector search.",
             metadata={
                 "doc_id": "doc-1",
+                "user_id": "u-1",
                 "filename": "zilliz.txt",
                 "file_type": "txt",
                 "content_hash": "sha256:aaa",
@@ -80,6 +85,7 @@ def test_milvus_store_full_lifecycle() -> None:
             page_content="Stale chunk to remove later.",
             metadata={
                 "doc_id": "doc-1",
+                "user_id": "u-1",
                 "filename": "zilliz.txt",
                 "file_type": "txt",
                 "content_hash": "sha256:aaa",
@@ -97,6 +103,7 @@ def test_milvus_store_full_lifecycle() -> None:
 
     hits = store.similarity_search_with_score(
         "managed Milvus search",
+        user_id="u-1",
         k=2,
         filters=QueryFilters(tags=["cloud"]),
     )
@@ -154,9 +161,13 @@ def test_rag_service_reports_safe_zilliz_health() -> None:
         assert "real-looking-token" not in health.model_dump_json()
         assert "real-looking-google-key" not in health.model_dump_json()
 
-        ingested = rag.ingest_bytes(b"Milvus adapter works through RAGService.", filename="m.txt")
+        ingested = rag.ingest_bytes(
+            b"Milvus adapter works through RAGService.",
+            filename="m.txt",
+            user_id="u-1",
+        )
         assert ingested.status == "indexed"
-        result = rag.query("How does the Milvus adapter work?")
+        result = rag.query("How does the Milvus adapter work?", user_id="u-1")
         assert result.citation_status == "cited"
     finally:
         rag.close()

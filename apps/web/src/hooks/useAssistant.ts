@@ -42,10 +42,10 @@ function toChatMessage(msg: PersistedMessage): ChatMessage {
   };
 }
 
-export function useAssistant() {
+export function useAssistant(enabled = true) {
   const [conversations, setConversations] = useState<ConversationSummary[]>([]);
   const [activeConversationId, setActiveConversationId] = useState<string | null>(null);
-  const [historyLoading, setHistoryLoading] = useState(true);
+  const [historyLoading, setHistoryLoading] = useState(enabled);
   const [historyError, setHistoryError] = useState<string | null>(null);
   const [messagesLoading, setMessagesLoading] = useState(false);
 
@@ -53,21 +53,32 @@ export function useAssistant() {
   const [isStreaming, setIsStreaming] = useState(false);
   const abortRef = useRef<AbortController | null>(null);
 
-  const refreshConversations = useCallback(async (signal?: AbortSignal) => {
-    setHistoryLoading(true);
-    try {
-      const res = await listConversations({ limit: 50, signal });
-      setConversations(res.items);
-      setHistoryError(null);
-    } catch (err) {
-      if (err instanceof DOMException && err.name === "AbortError") return;
-      setHistoryError(
-        err instanceof ApiError ? err.message : "Unable to load conversation history.",
-      );
-    } finally {
-      setHistoryLoading(false);
-    }
-  }, []);
+  const refreshConversations = useCallback(
+    async (signal?: AbortSignal) => {
+      if (!enabled) {
+        setConversations([]);
+        setActiveConversationId(null);
+        setMessages([]);
+        setHistoryError(null);
+        setHistoryLoading(false);
+        return;
+      }
+      setHistoryLoading(true);
+      try {
+        const res = await listConversations({ limit: 50, signal });
+        setConversations(res.items);
+        setHistoryError(null);
+      } catch (err) {
+        if (err instanceof DOMException && err.name === "AbortError") return;
+        setHistoryError(
+          err instanceof ApiError ? err.message : "Unable to load conversation history.",
+        );
+      } finally {
+        setHistoryLoading(false);
+      }
+    },
+    [enabled],
+  );
 
   useEffect(() => {
     const controller = new AbortController();

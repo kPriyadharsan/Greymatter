@@ -141,13 +141,13 @@ def test_empty_retrieval_skips_llm(test_settings: Settings) -> None:
         chat_model=llm,
     )
     try:
-        result = rag.query("Anything in empty store?")
+        result = rag.query("Anything in empty store?", user_id="u-1")
         assert result.citation_status == "no_sources"
         assert result.sources == []
         assert result.cited_indices == []
         assert llm.call_count == 0
 
-        events = list(rag.stream_query("Anything in empty store?"))
+        events = list(rag.stream_query("Anything in empty store?", user_id="u-1"))
         assert events[0] == ("sources", [])
         assert events[-1][0] == "done"
         assert events[-1][1]["citation_status"] == "no_sources"
@@ -165,8 +165,8 @@ def test_stream_done_validates_citations(test_settings: Settings) -> None:
         chat_model=llm,
     )
     try:
-        rag.ingest_bytes(b"Verified evidence text.", filename="proof.txt")
-        events = list(rag.stream_query("What is the evidence?", top_k=2))
+        rag.ingest_bytes(b"Verified evidence text.", filename="proof.txt", user_id="u-1")
+        events = list(rag.stream_query("What is the evidence?", user_id="u-1", top_k=2))
         sources_event = dict(events)["sources"]
         done_event = dict(events)["done"]
 

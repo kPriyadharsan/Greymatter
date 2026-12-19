@@ -14,6 +14,7 @@ import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { Spinner } from "@/components/ui/Spinner";
+import { useAuth } from "@/contexts/AuthContext";
 import { useDocuments } from "@/hooks/useDocuments";
 import type { HealthResponse } from "@/types/api";
 
@@ -24,8 +25,12 @@ interface DashboardPageProps {
 }
 
 export function DashboardPage({ health, healthLoading, healthError }: DashboardPageProps) {
-  const { documents, total, loading, error, refresh } = useDocuments({ limit: 5 });
-  const pointsCount = health?.vector_db.points_count;
+  const { isAuthenticated, openSignInModal } = useAuth();
+  const { documents, total, loading, error, refresh } = useDocuments({
+    limit: 5,
+    enabled: isAuthenticated,
+  });
+  const pointsCount = isAuthenticated ? health?.vector_db.points_count : null;
 
   return (
     <div className="mx-auto max-w-6xl space-y-6 p-4 lg:p-6">
@@ -74,10 +79,10 @@ export function DashboardPage({ health, healthLoading, healthError }: DashboardP
             <FileText className="h-4 w-4" />
           </div>
           <p className="mt-2 text-2xl font-semibold tracking-tight text-[var(--text)] tabular-nums">
-            {loading ? "—" : error ? "—" : total}
+            {!isAuthenticated ? "—" : loading ? "—" : error ? "—" : total}
           </p>
           <p className="mt-1 text-[11px] text-[var(--text-muted)]">
-            Source: PostgreSQL metadata
+            {isAuthenticated ? "Source: PostgreSQL metadata" : "Sign in to view your documents"}
           </p>
         </Card>
 
@@ -123,7 +128,18 @@ export function DashboardPage({ health, healthLoading, healthError }: DashboardP
           </Link>
         </div>
 
-        {loading ? (
+        {!isAuthenticated ? (
+          <EmptyState
+            icon={<FileText className="h-5 w-5" />}
+            title="Sign in to view your private workspace"
+            description="Browse the interface freely. Continue with Google to upload documents and access your private knowledge base."
+            action={
+              <Button variant="primary" size="sm" onClick={openSignInModal}>
+                Continue with Google
+              </Button>
+            }
+          />
+        ) : loading ? (
           <Card className="flex items-center justify-center gap-2 py-12 text-xs text-[var(--text-muted)]">
             <Spinner />
             Loading documents…

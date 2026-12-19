@@ -1,4 +1,4 @@
-"""Repository encapsulating all PostgreSQL document & version queries."""
+"""Repository encapsulating all PostgreSQL document & version queries with ownership checks."""
 
 from __future__ import annotations
 
@@ -36,26 +36,47 @@ def _to_summary(record: DocumentRecord) -> DocumentSummary:
 
 
 class DocumentRepository:
-    """Async repository for `documents` and `document_versions` tables."""
+    """Async repository for `documents` and `document_versions` scoped by ``user_id``."""
 
     def __init__(self, session: AsyncSession) -> None:
         self._session = session
 
-    async def get(self, doc_id: str) -> DocumentRecord | None:
-        return await self._session.get(DocumentRecord, doc_id)
+    async def get(self, doc_id: str, *, user_id: uuid.UUID) -> DocumentRecord | None:
+        stmt = select(DocumentRecord).where(
+            DocumentRecord.doc_id == doc_id,
+            DocumentRecord.user_id == user_id,
+        )
+        return (await self._session.execute(stmt)).scalar_one_or_none()
 
-    async def get_summary(self, doc_id: str) -> DocumentSummary | None:
-        record = await self.get(doc_id)
+    async def get_by_content_hash(
+        self,
+        content_hash: str,
+        *,
+        user_id: uuid.UUID,
+    ) -> DocumentRecord | None:
+        stmt = select(DocumentRecord).where(
+            DocumentRecord.user_id == user_id,
+            DocumentRecord.content_hash == content_hash,
+        )
+        return (await self._session.execute(stmt)).scalar_one_or_none()
+
+    async def get_summary(self, doc_id: str, *, user_id: uuid.UUID) -> DocumentSummary | None:
+        record = await self.get(doc_id, user_id=user_id)
         return _to_summary(record) if record is not None else None
 
     async def list_documents(
         self,
         *,
+        user_id: uuid.UUID,
         limit: int = 20,
         offset: int = 0,
         tag: str | None = None,
     ) -> DocumentListResult:
-        stmt = select(DocumentRecord).order_by(DocumentRecord.updated_at.desc())
+        stmt = (
+            select(DocumentRecord)
+            .where(DocumentRecord.user_id == user_id)
+            .order_by(DocumentRecord.updated_at.desc())
+        )
         rows = (await self._session.execute(stmt)).scalars().all()
 
         if tag:
@@ -75,6 +96,7 @@ class DocumentRepository:
         self,
         *,
         doc_id: str,
+        user_id: uuid.UUID,
         filename: str,
         file_type: str,
         content_hash: str,
@@ -83,12 +105,13 @@ class DocumentRepository:
         tags: list[str],
         page_count: int | None,
     ) -> tuple[DocumentRecord, DocumentVersionRecord]:
-        """Create or update document to `processing` and create next `DocumentVersionRecord`."""
+        """Create or update an owned document to `processing` with a new version record."""
         now = _utcnow()
-        doc = await self.get(doc_id)
+        doc = await self.get(doc_id, user_id=user_id)
         if doc is None:
             doc = DocumentRecord(
                 doc_id=doc_id,
+                user_id=user_id,
                 filename=filename,
                 file_type=file_type,
                 content_hash=content_hash,
@@ -105,7 +128,6 @@ class DocumentRepository:
             await self._session.flush()
             next_version = 1
         else:
-            # Keep previous active_version_id and chunk_count intact until new version succeeds.
             max_ver = await self._session.scalar(
                 select(func.max(DocumentVersionRecord.version_number)).where(
                     DocumentVersionRecord.doc_id == doc_id
@@ -136,6 +158,7 @@ class DocumentRepository:
         self,
         *,
         doc_id: str,
+        user_id: uuid.UUID,
         version_id: uuid.UUID,
         filename: str,
         file_type: str,
@@ -146,11 +169,10 @@ class DocumentRepository:
         page_count: int | None,
         chunk_count: int,
     ) -> DocumentRecord:
-        """Promote the completed version to active and mark document `indexed`."""
         now = _utcnow()
-        doc = await self.get(doc_id)
+        doc = await self.get(doc_id, user_id=user_id)
         version = await self._session.get(DocumentVersionRecord, version_id)
-        if doc is None or version is None:
+        if doc is None or version is None or version.doc_id != doc_id:
             raise ValueError(f"Document '{doc_id}' or version '{version_id}' missing.")
 
         version.status = "indexed"
@@ -180,20 +202,20 @@ class DocumentRepository:
         self,
         *,
         doc_id: str,
+        user_id: uuid.UUID,
         version_id: uuid.UUID | None,
         error_message: str,
     ) -> None:
-        """Record sanitized failure without clobbering a previously indexed active version."""
         now = _utcnow()
         safe_error = error_message[:1000]
         if version_id is not None:
             version = await self._session.get(DocumentVersionRecord, version_id)
-            if version is not None:
+            if version is not None and version.doc_id == doc_id:
                 version.status = "failed"
                 version.completed_at = now
                 version.last_error = safe_error
 
-        doc = await self.get(doc_id)
+        doc = await self.get(doc_id, user_id=user_id)
         if doc is not None:
             if doc.active_version_id is None:
                 doc.status = "failed"
@@ -201,8 +223,8 @@ class DocumentRepository:
             doc.updated_at = now
         await self._session.commit()
 
-    async def mark_deleting(self, doc_id: str) -> DocumentRecord | None:
-        doc = await self.get(doc_id)
+    async def mark_deleting(self, doc_id: str, *, user_id: uuid.UUID) -> DocumentRecord | None:
+        doc = await self.get(doc_id, user_id=user_id)
         if doc is None:
             return None
         doc.status = "deleting"
@@ -211,26 +233,42 @@ class DocumentRepository:
         await self._session.refresh(doc)
         return doc
 
-    async def delete_record(self, doc_id: str) -> bool:
-        doc = await self.get(doc_id)
+    async def delete_record(self, doc_id: str, *, user_id: uuid.UUID) -> bool:
+        doc = await self.get(doc_id, user_id=user_id)
         if doc is None:
             return False
         await self._session.delete(doc)
         await self._session.commit()
         return True
 
-    async def upsert_from_backfill(self, summary: DocumentSummary) -> bool:
-        """Idempotently insert a document record reconstructed from Zilliz metadata.
+    async def list_legacy_unowned(self) -> list[DocumentRecord]:
+        """Return legacy documents whose ``user_id`` is currently NULL."""
+        stmt = select(DocumentRecord).where(DocumentRecord.user_id.is_(None))
+        return list((await self._session.execute(stmt)).scalars().all())
 
-        Returns True if inserted, False if a record already existed.
-        """
-        existing = await self.get(summary.doc_id)
+    async def claim_legacy_documents(self, user_id: uuid.UUID) -> list[str]:
+        """Assign ``user_id`` only to documents where ``user_id IS NULL``."""
+        legacy = await self.list_legacy_unowned()
+        claimed_ids: list[str] = []
+        now = _utcnow()
+        for doc in legacy:
+            doc.user_id = user_id
+            doc.updated_at = now
+            claimed_ids.append(doc.doc_id)
+        if claimed_ids:
+            await self._session.commit()
+        return claimed_ids
+
+    async def upsert_from_backfill(self, summary: DocumentSummary) -> bool:
+        """Idempotently insert a legacy document record (kept unowned, user_id=None)."""
+        existing = await self._session.get(DocumentRecord, summary.doc_id)
         if existing is not None:
             return False
 
         now = _utcnow()
         doc = DocumentRecord(
             doc_id=summary.doc_id,
+            user_id=None,
             filename=summary.filename,
             file_type=summary.file_type,
             content_hash=summary.content_hash,

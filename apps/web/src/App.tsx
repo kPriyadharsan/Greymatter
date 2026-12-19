@@ -1,5 +1,7 @@
 import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
+import { SignInModal } from "@/components/auth/SignInModal";
 import { AppShell } from "@/components/layout/AppShell";
+import { AuthProvider } from "@/contexts/AuthContext";
 import { AssistantPage } from "@/features/assistant/AssistantPage";
 import { DashboardPage } from "@/features/dashboard/DashboardPage";
 import { KnowledgeBasePage } from "@/features/knowledge-base/KnowledgeBasePage";
@@ -12,46 +14,49 @@ export function App() {
   const { health, loading: healthLoading, error: healthError, refresh: refreshHealth } = useHealth();
 
   return (
-    <BrowserRouter>
-      <AppShell
-        theme={theme}
-        onToggleTheme={toggleTheme}
-        health={health}
-        healthError={healthError}
-      >
-        <Routes>
-          <Route
-            path="/"
-            element={
-              <DashboardPage
-                health={health}
-                healthLoading={healthLoading}
-                healthError={healthError}
-              />
-            }
-          />
-          <Route
-            path="/knowledge-base"
-            element={<KnowledgeBasePage onMutated={() => void refreshHealth()} />}
-          />
-          <Route path="/assistant" element={<AssistantPage />} />
-          <Route
-            path="/settings"
-            element={
-              <SettingsPage
-                theme={theme}
-                onSetTheme={setTheme}
-                health={health}
-                healthLoading={healthLoading}
-                healthError={healthError}
-                onRefreshHealth={() => void refreshHealth()}
-              />
-            }
-          />
-          <Route path="*" element={<Navigate to="/" replace />} />
-        </Routes>
-      </AppShell>
-    </BrowserRouter>
+    <AuthProvider>
+      <BrowserRouter>
+        <AppShell
+          theme={theme}
+          onToggleTheme={toggleTheme}
+          health={health}
+          healthError={healthError}
+        >
+          <Routes>
+            <Route
+              path="/"
+              element={
+                <DashboardPage
+                  health={health}
+                  healthLoading={healthLoading}
+                  healthError={healthError}
+                />
+              }
+            />
+            <Route
+              path="/knowledge-base"
+              element={<KnowledgeBasePage onMutated={() => void refreshHealth()} />}
+            />
+            <Route path="/assistant" element={<AssistantPage />} />
+            <Route
+              path="/settings"
+              element={
+                <SettingsPage
+                  theme={theme}
+                  onSetTheme={setTheme}
+                  health={health}
+                  healthLoading={healthLoading}
+                  healthError={healthError}
+                  onRefreshHealth={() => void refreshHealth()}
+                />
+              }
+            />
+            <Route path="*" element={<Navigate to="/" replace />} />
+          </Routes>
+        </AppShell>
+        <SignInModal />
+      </BrowserRouter>
+    </AuthProvider>
   );
 }
 

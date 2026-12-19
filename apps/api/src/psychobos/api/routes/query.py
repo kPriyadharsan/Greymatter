@@ -1,4 +1,4 @@
-"""Grounded RAG query and SSE streaming endpoints with optional conversation persistence."""
+"""Authenticated, owner-scoped RAG query and SSE streaming endpoints."""
 
 from __future__ import annotations
 
@@ -9,7 +9,7 @@ from typing import Any
 from fastapi import APIRouter, Depends
 from fastapi.responses import StreamingResponse
 
-from psychobos.api.deps import get_db_manager, get_rag_service
+from psychobos.api.deps import get_db_manager, get_rag_service, require_csrf, require_current_user
 from psychobos.api.schemas import (
     QueryRequest,
     QueryResponse,
@@ -17,6 +17,7 @@ from psychobos.api.schemas import (
     TokenUsageResponse,
 )
 from psychobos.db import DatabaseManager, classify_db_error
+from psychobos.db.models import UserRecord
 from psychobos.db.repositories import ConversationRepository, MessageRepository
 from psychobos.rag import DocumentNotFoundError, QueryFilters, RAGError, RAGService
 
@@ -36,17 +37,19 @@ def _format_sse(event: str, data: object) -> str:
 @router.post("", response_model=QueryResponse)
 async def query_rag(
     payload: QueryRequest,
+    user: UserRecord = Depends(require_current_user),
+    _csrf: None = Depends(require_csrf),
     rag: RAGService = Depends(get_rag_service),
     db: DatabaseManager = Depends(get_db_manager),
 ) -> QueryResponse:
-    """Run semantic retrieval and return a grounded Gemini answer with citations."""
+    """Run semantic retrieval scoped strictly to the verified session user."""
     conv_id = payload.conversation_id
 
     if conv_id is not None:
         try:
             async with db.session() as session:
                 conv_repo = ConversationRepository(session)
-                conv = await conv_repo.get(conv_id)
+                conv = await conv_repo.get(conv_id, user_id=user.id)
                 if conv is None:
                     raise DocumentNotFoundError(f"Conversation '{conv_id}' not found.")
                 await MessageRepository(session).add_message(
@@ -55,7 +58,7 @@ async def query_rag(
                     content=payload.question.strip(),
                     status="complete",
                 )
-                await conv_repo.touch(conv_id, title_candidate=payload.question)
+                await conv_repo.touch(conv_id, user_id=user.id, title_candidate=payload.question)
         except RAGError:
             raise
         except Exception as exc:
@@ -64,6 +67,7 @@ async def query_rag(
     try:
         result = rag.query(
             payload.question,
+            user_id=str(user.id),
             top_k=payload.top_k,
             score_threshold=payload.score_threshold,
             filters=_to_domain_filters(payload),
@@ -99,7 +103,7 @@ async def query_rag(
                     citation_warning=result.citation_warning,
                     latency_ms=result.latency_ms,
                 )
-                await ConversationRepository(session).touch(conv_id)
+                await ConversationRepository(session).touch(conv_id, user_id=user.id)
         except Exception as exc:
             raise classify_db_error(exc) from exc
 
@@ -120,17 +124,19 @@ async def query_rag(
 @router.post("/stream")
 async def stream_query_rag(
     payload: QueryRequest,
+    user: UserRecord = Depends(require_current_user),
+    _csrf: None = Depends(require_csrf),
     rag: RAGService = Depends(get_rag_service),
     db: DatabaseManager = Depends(get_db_manager),
 ) -> StreamingResponse:
-    """Stream citations and tokens as SSE; persist messages only after stream completion."""
+    """Stream citations and tokens scoped strictly to the verified session user."""
     conv_id = payload.conversation_id
 
     if conv_id is not None:
         try:
             async with db.session() as session:
                 conv_repo = ConversationRepository(session)
-                conv = await conv_repo.get(conv_id)
+                conv = await conv_repo.get(conv_id, user_id=user.id)
                 if conv is None:
                     raise DocumentNotFoundError(f"Conversation '{conv_id}' not found.")
                 await MessageRepository(session).add_message(
@@ -139,7 +145,7 @@ async def stream_query_rag(
                     content=payload.question.strip(),
                     status="complete",
                 )
-                await conv_repo.touch(conv_id, title_candidate=payload.question)
+                await conv_repo.touch(conv_id, user_id=user.id, title_candidate=payload.question)
         except RAGError:
             raise
         except Exception as exc:
@@ -156,6 +162,7 @@ async def stream_query_rag(
         try:
             for event_name, event_data in rag.stream_query(
                 payload.question,
+                user_id=str(user.id),
                 top_k=payload.top_k,
                 score_threshold=payload.score_threshold,
                 filters=_to_domain_filters(payload),
@@ -214,7 +221,7 @@ async def stream_query_rag(
                             citation_warning=done_meta.get("citation_warning") or err_message,
                             latency_ms=done_meta.get("latency_ms"),
                         )
-                        await ConversationRepository(session).touch(conv_id)
+                        await ConversationRepository(session).touch(conv_id, user_id=user.id)
                 except Exception:
                     pass
 

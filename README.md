@@ -99,6 +99,8 @@ npm run lint:web
 npm run build:web
 ```
 
+- **Embedding batching & rate limiting:** Configured via `GEMINI_EMBEDDING_BATCH_SIZE` (`100` max), `GEMINI_EMBEDDING_MAX_CONCURRENCY` (`1`), `GEMINI_EMBEDDING_MAX_RETRIES` (`3`), `GEMINI_EMBEDDING_REQUESTS_PER_MINUTE` (`60`), and `GEMINI_EMBEDDING_MAX_RETRY_SECONDS` (`60`). The limiter is **process-local** (protects a single running worker, not a distributed quota manager across serverless instances). On Gemini free-tier quota exhaustion, uploads return HTTP `429` (`GEMINI_RATE_LIMITED`) with `retry_after_seconds` and mark the document `failed` so retry is safe and idempotent.
+
 ## Docs
 
 - [Architecture overview](docs/architecture/overview.md)

@@ -172,6 +172,7 @@ class RAGService:
         data: bytes,
         *,
         filename: str,
+        user_id: str | None = None,
         source: str | None = None,
         tags: list[str] | None = None,
         overwrite: bool = False,
@@ -189,6 +190,7 @@ class RAGService:
             docs=docs,
             data=data,
             filename=safe_name,
+            user_id=user_id,
             file_type=file_type,
             source=source or safe_name,
             page_count=page_count,
@@ -200,6 +202,7 @@ class RAGService:
         self,
         path: str | Path,
         *,
+        user_id: str | None = None,
         tags: list[str] | None = None,
         overwrite: bool = False,
     ) -> IngestionResult:
@@ -215,6 +218,7 @@ class RAGService:
             docs=docs,
             data=data,
             filename=file_path.name,
+            user_id=user_id,
             file_type=file_type,
             source=str(file_path),
             page_count=page_count,
@@ -249,6 +253,7 @@ class RAGService:
         docs: list[Document],
         data: bytes,
         filename: str,
+        user_id: str | None = None,
         file_type: str,
         source: str,
         page_count: int | None,
@@ -257,9 +262,9 @@ class RAGService:
     ) -> IngestionResult:
         content_hash = compute_content_hash(data)
         prefixed_hash = f"sha256:{content_hash}"
-        doc_id = make_doc_id(content_hash)
+        doc_id = make_doc_id(content_hash, user_id=user_id)
 
-        existing = self._store.get_document(doc_id)
+        existing = self._store.get_document(doc_id, user_id=user_id)
         if existing is not None and not overwrite:
             return IngestionResult(
                 doc_id=existing.doc_id,
@@ -279,6 +284,7 @@ class RAGService:
         chunks, chunk_ids = chunk_documents(
             docs,
             doc_id=doc_id,
+            user_id=user_id,
             content_hash=prefixed_hash,
             filename=filename,
             file_type=file_type,
@@ -295,7 +301,7 @@ class RAGService:
         self._store.add_documents(chunks, chunk_ids)
 
         if existing is not None and overwrite:
-            self._store.delete_stale_chunks(doc_id, set(chunk_ids))
+            self._store.delete_stale_chunks(doc_id, set(chunk_ids), user_id=user_id)
 
         return IngestionResult(
             doc_id=doc_id,
@@ -319,16 +325,16 @@ class RAGService:
         """List indexed documents with pagination."""
         return self._store.list_documents(limit=limit, offset=offset, tag=tag)
 
-    def get_document(self, doc_id: str) -> DocumentSummary:
+    def get_document(self, doc_id: str, *, user_id: str | None = None) -> DocumentSummary:
         """Return metadata for a single indexed document or raise DocumentNotFoundError."""
-        summary = self._store.get_document(doc_id)
+        summary = self._store.get_document(doc_id, user_id=user_id)
         if summary is None:
             raise DocumentNotFoundError(f"Document '{doc_id}' not found.")
         return summary
 
-    def delete_document(self, doc_id: str) -> DeleteDocumentResult:
+    def delete_document(self, doc_id: str, *, user_id: str | None = None) -> DeleteDocumentResult:
         """Delete a document and all of its vectors from Zilliz Cloud."""
-        deleted = self._store.delete_document(doc_id)
+        deleted = self._store.delete_document(doc_id, user_id=user_id)
         if deleted == 0:
             raise DocumentNotFoundError(f"Document '{doc_id}' not found.")
         return DeleteDocumentResult(doc_id=doc_id, deleted_chunks=deleted)
@@ -337,6 +343,7 @@ class RAGService:
         self,
         question: str,
         *,
+        user_id: str,
         top_k: int | None = None,
         score_threshold: float | None = None,
         filters: QueryFilters | None = None,
@@ -349,6 +356,7 @@ class RAGService:
         )
         return self._store.similarity_search_with_score(
             question,
+            user_id=user_id,
             k=k,
             score_threshold=threshold,
             filters=filters,
@@ -358,12 +366,13 @@ class RAGService:
         self,
         question: str,
         *,
+        user_id: str,
         top_k: int | None = None,
         score_threshold: float | None = None,
         filters: QueryFilters | None = None,
         include_snippets: bool = True,
     ) -> QueryResult:
-        """Run retrieval + grounded Gemini generation with validated citations."""
+        """Run retrieval + grounded Gemini generation strictly scoped to ``user_id``."""
         start = time.perf_counter()
         cleaned_question = question.strip()
         if not cleaned_question:
@@ -371,6 +380,7 @@ class RAGService:
 
         scored_docs = self._retrieve(
             cleaned_question,
+            user_id=user_id,
             top_k=top_k,
             score_threshold=score_threshold,
             filters=filters,
@@ -424,12 +434,13 @@ class RAGService:
         self,
         question: str,
         *,
+        user_id: str,
         top_k: int | None = None,
         score_threshold: float | None = None,
         filters: QueryFilters | None = None,
         include_snippets: bool = True,
     ) -> Iterator[tuple[str, dict[str, Any] | list[dict[str, Any]]]]:
-        """Yield structured SSE events: ``sources``, ``token``..., ``done`` (with validation)."""
+        """Yield structured SSE events strictly scoped to ``user_id``."""
         start = time.perf_counter()
         cleaned_question = question.strip()
         if not cleaned_question:
@@ -438,6 +449,7 @@ class RAGService:
 
         scored_docs = self._retrieve(
             cleaned_question,
+            user_id=user_id,
             top_k=top_k,
             score_threshold=score_threshold,
             filters=filters,

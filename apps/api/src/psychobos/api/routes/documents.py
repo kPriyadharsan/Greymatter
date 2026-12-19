@@ -1,4 +1,4 @@
-"""Document upload, listing, inspection, and deletion backed by PostgreSQL + Zilliz."""
+"""Authenticated, owner-scoped document CRUD endpoints (PostgreSQL + Zilliz Cloud)."""
 
 from __future__ import annotations
 
@@ -7,7 +7,7 @@ from datetime import UTC, datetime
 
 from fastapi import APIRouter, Depends, File, Form, Query, Response, UploadFile, status
 
-from psychobos.api.deps import get_db_manager, get_rag_service
+from psychobos.api.deps import get_db_manager, get_rag_service, require_csrf, require_current_user
 from psychobos.api.schemas import (
     DeleteDocumentResponse,
     DocumentListResponse,
@@ -15,6 +15,7 @@ from psychobos.api.schemas import (
     DocumentUploadResponse,
 )
 from psychobos.db import DatabaseManager, classify_db_error
+from psychobos.db.models import UserRecord
 from psychobos.db.repositories import DocumentRepository
 from psychobos.rag import (
     DocumentNotFoundError,
@@ -31,7 +32,6 @@ router = APIRouter(prefix="/api/v1/documents", tags=["documents"])
 
 
 def _parse_tags(raw_tags: str | None) -> list[str]:
-    """Accept either a JSON array string or a comma-separated string of tags."""
     if not raw_tags or not raw_tags.strip():
         return []
     text = raw_tags.strip()
@@ -56,10 +56,12 @@ async def upload_document(
     file: UploadFile = File(...),
     tags: str | None = Form(default=None),
     overwrite: bool = Form(default=False),
+    user: UserRecord = Depends(require_current_user),
+    _csrf: None = Depends(require_csrf),
     rag: RAGService = Depends(get_rag_service),
     db: DatabaseManager = Depends(get_db_manager),
 ) -> DocumentUploadResponse:
-    """Upload and ingest a `.pdf`, `.txt`, or `.md` document into Zilliz + PostgreSQL."""
+    """Upload and ingest a document scoped strictly to the verified session user."""
     max_bytes = rag.settings.max_upload_bytes
     data = await file.read(max_bytes + 1)
     safe_name = sanitize_filename(file.filename or "upload")
@@ -73,14 +75,14 @@ async def upload_document(
     parsed_tags = _parse_tags(tags)
     content_hash = compute_content_hash(data)
     prefixed_hash = f"sha256:{content_hash}"
-    doc_id = make_doc_id(content_hash)
+    user_id_str = str(user.id)
+    doc_id = make_doc_id(content_hash, user_id=user_id_str)
 
-    # Check PostgreSQL duplicate before incurring embedding/vector costs.
     version_id = None
     try:
         async with db.session() as session:
             repo = DocumentRepository(session)
-            existing = await repo.get(doc_id)
+            existing = await repo.get_by_content_hash(prefixed_hash, user_id=user.id)
             if existing is not None and existing.status == "indexed" and not overwrite:
                 response.status_code = status.HTTP_200_OK
                 return DocumentUploadResponse(
@@ -95,8 +97,10 @@ async def upload_document(
                     ingested_at=existing.indexed_at or existing.updated_at,
                 )
 
+            target_doc_id = existing.doc_id if existing is not None else doc_id
             _, version = await repo.begin_ingestion(
-                doc_id=doc_id,
+                doc_id=target_doc_id,
+                user_id=user.id,
                 filename=safe_name,
                 file_type=file_type,
                 content_hash=prefixed_hash,
@@ -111,11 +115,11 @@ async def upload_document(
     except Exception as exc:
         raise classify_db_error(exc) from exc
 
-    # Index into Zilliz Cloud via RAGService (existing pipeline unchanged).
     try:
         result = rag.ingest_bytes(
             data,
             filename=safe_name,
+            user_id=user_id_str,
             source=safe_name,
             tags=parsed_tags,
             overwrite=overwrite,
@@ -125,7 +129,8 @@ async def upload_document(
         try:
             async with db.session() as session:
                 await DocumentRepository(session).mark_failed(
-                    doc_id=doc_id,
+                    doc_id=target_doc_id,
+                    user_id=user.id,
                     version_id=version_id,
                     error_message=safe_err,
                 )
@@ -133,11 +138,11 @@ async def upload_document(
             pass
         raise
 
-    # Record successful indexing in PostgreSQL.
     try:
         async with db.session() as session:
             await DocumentRepository(session).mark_indexed(
                 doc_id=result.doc_id,
+                user_id=user.id,
                 version_id=version_id,
                 filename=result.filename,
                 file_type=result.file_type,
@@ -172,12 +177,14 @@ async def list_documents(
     limit: int = Query(default=20, ge=1, le=200),
     offset: int = Query(default=0, ge=0),
     tag: str | None = Query(default=None),
+    user: UserRecord = Depends(require_current_user),
     db: DatabaseManager = Depends(get_db_manager),
 ) -> DocumentListResponse:
-    """List documents from PostgreSQL with optional tag filtering and pagination."""
+    """List documents owned by the authenticated user."""
     try:
         async with db.session() as session:
             result = await DocumentRepository(session).list_documents(
+                user_id=user.id,
                 limit=limit,
                 offset=offset,
                 tag=tag,
@@ -198,12 +205,13 @@ async def list_documents(
 @router.get("/{doc_id}", response_model=DocumentSummaryResponse)
 async def get_document(
     doc_id: str,
+    user: UserRecord = Depends(require_current_user),
     db: DatabaseManager = Depends(get_db_manager),
 ) -> DocumentSummaryResponse:
-    """Return metadata for a single document from PostgreSQL."""
+    """Return metadata for a document owned by the authenticated user (404 otherwise)."""
     try:
         async with db.session() as session:
-            summary = await DocumentRepository(session).get_summary(doc_id)
+            summary = await DocumentRepository(session).get_summary(doc_id, user_id=user.id)
     except RAGError:
         raise
     except Exception as exc:
@@ -217,13 +225,15 @@ async def get_document(
 @router.delete("/{doc_id}", response_model=DeleteDocumentResponse)
 async def delete_document(
     doc_id: str,
+    user: UserRecord = Depends(require_current_user),
+    _csrf: None = Depends(require_csrf),
     rag: RAGService = Depends(get_rag_service),
     db: DatabaseManager = Depends(get_db_manager),
 ) -> DeleteDocumentResponse:
-    """Safely delete vectors from Zilliz Cloud before removing PostgreSQL metadata."""
+    """Safely delete owned vectors from Zilliz Cloud before deleting PostgreSQL metadata."""
     try:
         async with db.session() as session:
-            marked = await DocumentRepository(session).mark_deleting(doc_id)
+            marked = await DocumentRepository(session).mark_deleting(doc_id, user_id=user.id)
     except RAGError:
         raise
     except Exception as exc:
@@ -234,18 +244,16 @@ async def delete_document(
 
     deleted_chunks = 0
     try:
-        result = rag.delete_document(doc_id)
+        result = rag.delete_document(doc_id, user_id=str(user.id))
         deleted_chunks = result.deleted_chunks
     except DocumentNotFoundError:
-        # Vectors already absent in Zilliz; safe to finish removing relational metadata.
         deleted_chunks = 0
     except VectorStoreError:
-        # Keep `deleting` status in PostgreSQL so failure is recoverable & visible.
         raise
 
     try:
         async with db.session() as session:
-            await DocumentRepository(session).delete_record(doc_id)
+            await DocumentRepository(session).delete_record(doc_id, user_id=user.id)
     except Exception as exc:
         raise classify_db_error(exc) from exc
 

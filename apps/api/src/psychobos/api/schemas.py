@@ -178,3 +178,22 @@ class ConversationDetailResponse(BaseModel):
 class DeleteConversationResponse(BaseModel):
     id: UUID
     deleted: bool
+
+
+class AuthUserResponse(BaseModel):
+    id: UUID
+    email: str
+    email_verified: bool
+    display_name: str
+    picture_url: str | None = None
+
+
+class AuthMeResponse(BaseModel):
+    authenticated: bool
+    oauth_configured: bool = False
+    user: AuthUserResponse | None = None
+    csrf_token: str | None = None
+
+
+class LogoutResponse(BaseModel):
+    logged_out: bool

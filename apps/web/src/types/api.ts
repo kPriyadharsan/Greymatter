@@ -7,6 +7,8 @@ export interface ApiErrorBody {
   code: string;
   message: string;
   details: Record<string, unknown>;
+  retryable?: boolean;
+  retry_after_seconds?: number;
 }
 
 export interface ApiErrorEnvelope {
@@ -177,6 +179,25 @@ export interface ConversationDetail extends ConversationSummary {
 export interface DeleteConversationResponse {
   id: string;
   deleted: boolean;
+}
+
+export interface AuthUser {
+  id: string;
+  email: string;
+  email_verified: boolean;
+  display_name: string;
+  picture_url: string | null;
+}
+
+export interface AuthMeResponse {
+  authenticated: boolean;
+  oauth_configured: boolean;
+  user: AuthUser | null;
+  csrf_token: string | null;
+}
+
+export interface LogoutResponse {
+  logged_out: boolean;
 }
 
 export interface StreamErrorPayload {

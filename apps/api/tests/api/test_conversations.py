@@ -86,7 +86,7 @@ def test_delete_preserves_deleting_state_when_vector_delete_fails(
     assert up.status_code == 201
     doc_id = up.json()["doc_id"]
 
-    def fail_delete(_doc_id: str) -> int:
+    def fail_delete(_doc_id: str, **_kwargs: object) -> int:
         raise VectorStoreError("Simulated Zilliz outage")
 
     monkeypatch.setattr(rag_service._store, "delete_document", fail_delete)

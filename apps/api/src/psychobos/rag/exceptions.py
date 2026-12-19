@@ -58,6 +58,46 @@ class GenerationError(RAGError):
     code = "GENERATION_ERROR"
 
 
+class EmbeddingRateLimitError(RAGError):
+    """Raised when Gemini embedding quota (HTTP 429) is exhausted after bounded retries."""
+
+    code = "GEMINI_RATE_LIMITED"
+
+    def __init__(
+        self,
+        message: str = (
+            "The embedding service is temporarily rate-limited. "
+            "Your document was not fully indexed. Please try again later."
+        ),
+        *,
+        retry_after_seconds: int | None = None,
+        details: dict[str, Any] | None = None,
+    ) -> None:
+        super().__init__(message, details=details)
+        self.retryable = True
+        self.retry_after_seconds = retry_after_seconds
+
+
+class EmbeddingError(RAGError):
+    """Raised for non-rate-limit embedding failures (auth, model, dimension, transient 5xx)."""
+
+    code = "EMBEDDING_ERROR"
+
+    def __init__(
+        self,
+        message: str,
+        *,
+        code: str = "EMBEDDING_ERROR",
+        retryable: bool = False,
+        status_code: int = 502,
+        details: dict[str, Any] | None = None,
+    ) -> None:
+        super().__init__(message, details=details)
+        self.code = code
+        self.retryable = retryable
+        self.status_code = status_code
+
+
 class DatabaseError(RAGError):
     """Raised on PostgreSQL connectivity, migration, timeout, or constraint failures."""
 

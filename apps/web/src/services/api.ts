@@ -1,11 +1,12 @@
 /**
  * Centralized, typed HTTP & SSE client for the PSYCHOBOS FastAPI backend.
- * Mirrors the exact REST contract defined in `apps/api/src/psychobos/api/routes/`.
+ * Sends session cookies (`credentials: "include"`) and `X-CSRF-Token` on mutations.
  */
 
 import { apiUrl } from "@/lib/env";
 import type {
   ApiErrorEnvelope,
+  AuthMeResponse,
   ConversationDetail,
   ConversationListResponse,
   ConversationSummary,
@@ -15,6 +16,7 @@ import type {
   DocumentSummary,
   DocumentUploadResponse,
   HealthResponse,
+  LogoutResponse,
   QueryRequest,
   QueryResponse,
   SourceCitation,
@@ -22,22 +24,49 @@ import type {
   StreamErrorPayload,
 } from "@/types/api";
 
+const CSRF_COOKIE_NAME = "psychobos_csrf";
+let cachedCsrfToken: string | null = null;
+
+export function setCsrfToken(token: string | null): void {
+  cachedCsrfToken = token;
+}
+
+function readCsrfToken(): string | null {
+  if (cachedCsrfToken) return cachedCsrfToken;
+  if (typeof document === "undefined") return null;
+  const match = document.cookie
+    .split("; ")
+    .find((row) => row.startsWith(`${CSRF_COOKIE_NAME}=`));
+  return match ? decodeURIComponent(match.split("=").slice(1).join("=")) : null;
+}
+
+function csrfHeaders(): Record<string, string> {
+  const token = readCsrfToken();
+  return token ? { "X-CSRF-Token": token } : {};
+}
+
 export class ApiError extends Error {
   readonly status: number;
   readonly code: string;
   readonly details: Record<string, unknown>;
+  readonly retryable: boolean;
+  readonly retryAfterSeconds: number | null;
 
   constructor(
     message: string,
     status: number,
     code = "API_ERROR",
     details: Record<string, unknown> = {},
+    retryable = false,
+    retryAfterSeconds: number | null = null,
   ) {
     super(message);
     this.name = "ApiError";
     this.status = status;
     this.code = code;
     this.details = details;
+    this.retryable = retryable;
+    this.retryAfterSeconds = retryAfterSeconds;
   }
 }
 
@@ -50,13 +79,17 @@ function parseErrorPayload(text: string, status: number): ApiError {
         status,
         parsed.error.code ?? "API_ERROR",
         parsed.error.details ?? {},
+        Boolean(parsed.error.retryable),
+        typeof parsed.error.retry_after_seconds === "number"
+          ? parsed.error.retry_after_seconds
+          : null,
       );
     }
     if (typeof parsed.detail === "string") {
       return new ApiError(parsed.detail, status, "HTTP_ERROR");
     }
   } catch {
-    // Fall through to generic message
+    // Fall through
   }
   return new ApiError(
     text.trim() || `Request failed with status ${status}`,
@@ -66,12 +99,17 @@ function parseErrorPayload(text: string, status: number): ApiError {
 }
 
 async function requestJson<T>(path: string, init?: RequestInit): Promise<T> {
+  const method = (init?.method ?? "GET").toUpperCase();
+  const isMutation = method !== "GET" && method !== "HEAD" && method !== "OPTIONS";
+
   let response: Response;
   try {
     response = await fetch(apiUrl(path), {
       ...init,
+      credentials: "include",
       headers: {
         Accept: "application/json",
+        ...(isMutation ? csrfHeaders() : {}),
         ...(init?.headers ?? {}),
       },
     });
@@ -94,12 +132,33 @@ async function requestJson<T>(path: string, init?: RequestInit): Promise<T> {
   return (await response.json()) as T;
 }
 
+/** GET /api/v1/auth/me */
+export async function fetchAuthMe(signal?: AbortSignal): Promise<AuthMeResponse> {
+  const data = await requestJson<AuthMeResponse>("/api/v1/auth/me", { signal });
+  setCsrfToken(data.csrf_token ?? null);
+  return data;
+}
+
+/** POST /api/v1/auth/logout */
+export async function logoutSession(): Promise<LogoutResponse> {
+  const data = await requestJson<LogoutResponse>("/api/v1/auth/logout", { method: "POST" });
+  setCsrfToken(null);
+  return data;
+}
+
+/** Build backend Google OAuth start URL (safe relative return path only). */
+export function buildGoogleSignInUrl(returnTo: string): string {
+  const safePath = returnTo.startsWith("/") && !returnTo.startsWith("//") ? returnTo : "/";
+  return apiUrl(`/api/v1/auth/google/start?return_to=${encodeURIComponent(safePath)}`);
+}
+
 /** GET /health */
 export async function fetchHealth(signal?: AbortSignal): Promise<HealthResponse> {
   let response: Response;
   try {
     response = await fetch(apiUrl("/health"), {
       method: "GET",
+      credentials: "include",
       headers: { Accept: "application/json" },
       signal,
     });
@@ -107,14 +166,9 @@ export async function fetchHealth(signal?: AbortSignal): Promise<HealthResponse>
     if (err instanceof DOMException && err.name === "AbortError") {
       throw err;
     }
-    throw new ApiError(
-      "Backend API is unreachable.",
-      0,
-      "NETWORK_ERROR",
-    );
+    throw new ApiError("Backend API is unreachable.", 0, "NETWORK_ERROR");
   }
 
-  // /health returns 503 with valid HealthResponse JSON when Zilliz Cloud is degraded.
   const text = await response.text();
   try {
     const parsed = JSON.parse(text) as HealthResponse;
@@ -215,7 +269,12 @@ export function uploadDocument(options: {
   return new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest();
     xhr.open("POST", apiUrl("/api/v1/documents"), true);
+    xhr.withCredentials = true;
     xhr.setRequestHeader("Accept", "application/json");
+    const csrf = readCsrfToken();
+    if (csrf) {
+      xhr.setRequestHeader("X-CSRF-Token", csrf);
+    }
 
     xhr.upload.onprogress = (event) => {
       if (event.lengthComputable && options.onProgress) {
@@ -278,10 +337,7 @@ export interface StreamCallbacks {
   onError: (error: StreamErrorPayload) => void;
 }
 
-/**
- * POST /api/v1/query/stream (Server-Sent Events)
- * Parses `event:` / `data:` blocks safely across arbitrary chunk boundaries.
- */
+/** POST /api/v1/query/stream (Server-Sent Events with session cookies & CSRF). */
 export async function streamQueryRag(
   payload: QueryRequest,
   callbacks: StreamCallbacks,
@@ -291,9 +347,11 @@ export async function streamQueryRag(
   try {
     response = await fetch(apiUrl("/api/v1/query/stream"), {
       method: "POST",
+      credentials: "include",
       headers: {
         "Content-Type": "application/json",
         Accept: "text/event-stream",
+        ...csrfHeaders(),
       },
       body: JSON.stringify(payload),
       signal,

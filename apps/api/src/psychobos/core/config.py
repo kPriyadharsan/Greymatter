@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from functools import lru_cache
+from typing import Literal
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 from pydantic import Field, field_validator
@@ -60,12 +61,30 @@ class Settings(BaseSettings):
     gemini_chat_model: str = ""
     gemini_embedding_model: str = "gemini-embedding-001"
     gemini_embedding_dim: int = Field(default=768, gt=0, le=3072)
+    gemini_embedding_batch_size: int = Field(default=100, ge=1, le=100)
+    gemini_embedding_max_concurrency: int = Field(default=1, ge=1, le=10)
+    gemini_embedding_max_retries: int = Field(default=3, ge=0, le=10)
+    gemini_embedding_requests_per_minute: int = Field(default=60, ge=1, le=6000)
+    gemini_embedding_max_retry_seconds: int = Field(default=60, ge=1, le=300)
 
     # Chunking & retrieval
     chunk_size: int = Field(default=1000, gt=0)
     chunk_overlap: int = Field(default=200, ge=0)
     default_top_k: int = Field(default=5, gt=0, le=50)
     default_score_threshold: float | None = Field(default=None, ge=0.0, le=1.0)
+
+    # Google OAuth (identity only — openid, email, profile)
+    google_oauth_client_id: str | None = None
+    google_oauth_client_secret: str | None = None
+    google_oauth_redirect_uri: str | None = None
+
+    # Server-managed opaque session cookie & CSRF configuration
+    session_cookie_name: str = "psychobos_session"
+    session_ttl_days: int = Field(default=7, gt=0, le=90)
+    session_cookie_secure: bool = False
+    session_cookie_samesite: Literal["lax", "strict", "none"] = "lax"
+    csrf_cookie_name: str = "psychobos_csrf"
+    auth_frontend_url: str = "http://localhost:5173"
 
     # API
     max_upload_mb: int = Field(default=25, gt=0, le=500)
@@ -79,6 +98,9 @@ class Settings(BaseSettings):
         "zilliz_cloud_token",
         "database_url",
         "database_url_direct",
+        "google_oauth_client_id",
+        "google_oauth_client_secret",
+        "google_oauth_redirect_uri",
         "default_score_threshold",
         mode="before",
     )
@@ -110,6 +132,21 @@ class Settings(BaseSettings):
     @property
     def database_configured(self) -> bool:
         return is_configured_value(self.database_url)
+
+    @property
+    def oauth_configured(self) -> bool:
+        return all(
+            is_configured_value(v)
+            for v in (
+                self.google_oauth_client_id,
+                self.google_oauth_client_secret,
+                self.google_oauth_redirect_uri,
+            )
+        )
+
+    @property
+    def session_max_age_seconds(self) -> int:
+        return self.session_ttl_days * 24 * 60 * 60
 
 
 @lru_cache(maxsize=1)

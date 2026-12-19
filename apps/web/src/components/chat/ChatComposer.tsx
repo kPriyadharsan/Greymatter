@@ -1,12 +1,15 @@
-import { useState, type FormEvent, type KeyboardEvent } from "react";
+import { useEffect, useState, type FormEvent, type KeyboardEvent } from "react";
 import { ArrowUp, SlidersHorizontal, Square } from "lucide-react";
 import { Button } from "@/components/ui/Button";
+
+const DRAFT_STORAGE_KEY = "psychobos_pending_question";
 
 interface ChatComposerProps {
   isStreaming: boolean;
   onSend: (question: string, options: { topK: number; tag?: string }) => void;
   onStop: () => void;
   availableTags: string[];
+  requireAuth?: () => boolean;
 }
 
 export function ChatComposer({
@@ -14,17 +17,37 @@ export function ChatComposer({
   onSend,
   onStop,
   availableTags,
+  requireAuth,
 }: ChatComposerProps) {
-  const [value, setValue] = useState("");
+  const [value, setValue] = useState(() => {
+    if (typeof window === "undefined") return "";
+    return window.sessionStorage.getItem(DRAFT_STORAGE_KEY) ?? "";
+  });
   const [topK, setTopK] = useState(5);
   const [selectedTag, setSelectedTag] = useState("");
   const [showFilters, setShowFilters] = useState(false);
 
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    if (value.trim()) {
+      window.sessionStorage.setItem(DRAFT_STORAGE_KEY, value);
+    } else {
+      window.sessionStorage.removeItem(DRAFT_STORAGE_KEY);
+    }
+  }, [value]);
+
   const submit = () => {
     const trimmed = value.trim();
     if (!trimmed || isStreaming) return;
+    if (requireAuth && !requireAuth()) {
+      // Draft remains saved in sessionStorage; never auto-submitted after sign-in.
+      return;
+    }
     onSend(trimmed, { topK, tag: selectedTag || undefined });
     setValue("");
+    if (typeof window !== "undefined") {
+      window.sessionStorage.removeItem(DRAFT_STORAGE_KEY);
+    }
   };
 
   const handleSubmit = (event: FormEvent) => {

@@ -11,8 +11,10 @@ from langchain_text_splitters import RecursiveCharacterTextSplitter
 _ID_NAMESPACE = uuid.UUID("7f3b9a84-2a7e-4d5b-9c31-6e8b4f10a9d2")
 
 
-def make_doc_id(content_hash: str) -> str:
-    """Derive a deterministic document ID from a SHA-256 content hash."""
+def make_doc_id(content_hash: str, *, user_id: str | None = None) -> str:
+    """Derive a deterministic document ID scoped to ``user_id`` when provided."""
+    if user_id:
+        return str(uuid.uuid5(_ID_NAMESPACE, f"doc:{user_id}:{content_hash}"))
     return str(uuid.uuid5(_ID_NAMESPACE, f"doc:{content_hash}"))
 
 
@@ -25,6 +27,7 @@ def chunk_documents(
     docs: list[Document],
     *,
     doc_id: str,
+    user_id: str | None = None,
     content_hash: str,
     filename: str,
     file_type: str,
@@ -58,6 +61,7 @@ def chunk_documents(
         chunk_index = len(enriched)
         metadata = {
             "doc_id": doc_id,
+            "user_id": user_id,
             "content_hash": content_hash,
             "filename": filename,
             "file_type": file_type,

@@ -1,13 +1,14 @@
-import { useRef, useState, type DragEvent } from "react";
+import { useEffect, useRef, useState, type DragEvent } from "react";
 import {
   AlertCircle,
   CheckCircle2,
+  Clock,
   FileUp,
   RotateCcw,
   Upload,
 } from "lucide-react";
-import { Button } from "@/components/ui/Button";
 import { Badge } from "@/components/ui/Badge";
+import { Button } from "@/components/ui/Button";
 import { ALLOWED_EXTENSIONS, CLIENT_MAX_FILE_BYTES } from "@/lib/env";
 import { cn, formatBytes } from "@/lib/format";
 import { ApiError, uploadDocument } from "@/services/api";
@@ -17,13 +18,16 @@ interface UploadItem {
   id: string;
   file: File;
   progress: number;
-  state: "uploading" | "done" | "error";
+  state: "uploading" | "indexing" | "done" | "error";
   result?: DocumentUploadResponse;
   error?: string;
+  retryable?: boolean;
+  retryAfterSeconds?: number;
 }
 
 interface FileDropzoneProps {
   onUploaded: (result: DocumentUploadResponse) => void;
+  requireAuth?: () => boolean;
 }
 
 function validateFile(file: File): string | null {
@@ -41,12 +45,30 @@ function validateFile(file: File): string | null {
   return null;
 }
 
-export function FileDropzone({ onUploaded }: FileDropzoneProps) {
+export function FileDropzone({ onUploaded, requireAuth }: FileDropzoneProps) {
   const inputRef = useRef<HTMLInputElement>(null);
   const [dragging, setDragging] = useState(false);
   const [tagsInput, setTagsInput] = useState("");
   const [overwrite, setOverwrite] = useState(false);
   const [items, setItems] = useState<UploadItem[]>([]);
+
+  // Decrement per-item retry cooldowns once per second without auto-retrying.
+  useEffect(() => {
+    const hasCountdown = items.some(
+      (item) => item.state === "error" && (item.retryAfterSeconds ?? 0) > 0,
+    );
+    if (!hasCountdown) return;
+    const timer = window.setInterval(() => {
+      setItems((prev) =>
+        prev.map((item) =>
+          item.state === "error" && (item.retryAfterSeconds ?? 0) > 0
+            ? { ...item, retryAfterSeconds: Math.max(0, (item.retryAfterSeconds ?? 0) - 1) }
+            : item,
+        ),
+      );
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [items]);
 
   const parseTags = (): string[] =>
     tagsInput
@@ -59,7 +81,9 @@ export function FileDropzone({ onUploaded }: FileDropzoneProps) {
     if (validationError) {
       setItems((prev) =>
         prev.map((item) =>
-          item.id === itemId ? { ...item, state: "error", error: validationError } : item,
+          item.id === itemId
+            ? { ...item, state: "error", error: validationError, retryable: false }
+            : item,
         ),
       );
       return;
@@ -67,7 +91,16 @@ export function FileDropzone({ onUploaded }: FileDropzoneProps) {
 
     setItems((prev) =>
       prev.map((item) =>
-        item.id === itemId ? { ...item, state: "uploading", progress: 0, error: undefined } : item,
+        item.id === itemId
+          ? {
+              ...item,
+              state: "uploading",
+              progress: 0,
+              error: undefined,
+              retryable: false,
+              retryAfterSeconds: undefined,
+            }
+          : item,
       ),
     );
 
@@ -78,7 +111,15 @@ export function FileDropzone({ onUploaded }: FileDropzoneProps) {
         overwrite,
         onProgress: (percent) => {
           setItems((prev) =>
-            prev.map((item) => (item.id === itemId ? { ...item, progress: percent } : item)),
+            prev.map((item) =>
+              item.id === itemId
+                ? {
+                    ...item,
+                    progress: percent,
+                    state: percent >= 100 ? "indexing" : "uploading",
+                  }
+                : item,
+            ),
           );
         },
       });
@@ -89,13 +130,39 @@ export function FileDropzone({ onUploaded }: FileDropzoneProps) {
       );
       onUploaded(result);
     } catch (err) {
+      if (err instanceof ApiError && (err.status === 429 || err.code === "GEMINI_RATE_LIMITED")) {
+        setItems((prev) =>
+          prev.map((item) =>
+            item.id === itemId
+              ? {
+                  ...item,
+                  state: "error",
+                  retryable: true,
+                  retryAfterSeconds: err.retryAfterSeconds ?? 15,
+                  error:
+                    "The AI embedding service has reached its temporary request limit. " +
+                    "Your document was not fully indexed. Please retry after the indicated delay.",
+                }
+              : item,
+          ),
+        );
+        return;
+      }
+
       const message =
         err instanceof ApiError
-          ? `${err.code}: ${err.message}`
+          ? err.message
           : "Upload failed. Please try again.";
       setItems((prev) =>
         prev.map((item) =>
-          item.id === itemId ? { ...item, state: "error", error: message } : item,
+          item.id === itemId
+            ? {
+                ...item,
+                state: "error",
+                retryable: err instanceof ApiError ? err.retryable : true,
+                error: message,
+              }
+            : item,
         ),
       );
     }
@@ -103,6 +170,9 @@ export function FileDropzone({ onUploaded }: FileDropzoneProps) {
 
   const enqueueFiles = (fileList: FileList | null) => {
     if (!fileList || fileList.length === 0) return;
+    if (requireAuth && !requireAuth()) {
+      return;
+    }
     const files = Array.from(fileList);
     const newItems: UploadItem[] = files.map((file) => ({
       id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
@@ -172,7 +242,10 @@ export function FileDropzone({ onUploaded }: FileDropzoneProps) {
           variant="primary"
           size="sm"
           className="mt-4"
-          onClick={() => inputRef.current?.click()}
+          onClick={() => {
+            if (requireAuth && !requireAuth()) return;
+            inputRef.current?.click();
+          }}
         >
           <Upload className="h-3.5 w-3.5" />
           Choose files
@@ -206,82 +279,109 @@ export function FileDropzone({ onUploaded }: FileDropzoneProps) {
         </label>
       </div>
 
-      {/* Recent upload progress / results */}
+      {/* Upload progress & indexing states */}
       {items.length > 0 && (
         <ul className="space-y-2" aria-live="polite">
-          {items.map((item) => (
-            <li
-              key={item.id}
-              className="rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3.5 py-2.5"
-            >
-              <div className="flex items-center justify-between gap-3">
-                <div className="min-w-0 flex-1">
-                  <div className="flex items-center gap-2">
-                    <span className="truncate text-xs font-medium text-[var(--text)]">
-                      {item.file.name}
-                    </span>
-                    <span className="text-[11px] text-[var(--text-muted)] tabular-nums">
-                      {formatBytes(item.file.size)}
-                    </span>
+          {items.map((item) => {
+            const cooldown = item.retryAfterSeconds ?? 0;
+            return (
+              <li
+                key={item.id}
+                className="rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3.5 py-2.5"
+              >
+                <div className="flex items-center justify-between gap-3">
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center gap-2">
+                      <span className="truncate text-xs font-medium text-[var(--text)]">
+                        {item.file.name}
+                      </span>
+                      <span className="text-[11px] text-[var(--text-muted)] tabular-nums">
+                        {formatBytes(item.file.size)}
+                      </span>
+                    </div>
+
+                    {item.state === "uploading" && (
+                      <div className="mt-2 space-y-1">
+                        <div className="h-1.5 w-full overflow-hidden rounded-full bg-[var(--surface-muted)]">
+                          <div
+                            className="h-full rounded-full bg-[var(--brand)] transition-[width] duration-150"
+                            style={{ width: `${item.progress}%` }}
+                          />
+                        </div>
+                        <p className="text-[11px] text-[var(--text-muted)] tabular-nums">
+                          Uploading file bytes… {item.progress}%
+                        </p>
+                      </div>
+                    )}
+
+                    {item.state === "indexing" && (
+                      <div className="mt-2 space-y-1">
+                        <div className="h-1.5 w-full overflow-hidden rounded-full bg-[var(--surface-muted)]">
+                          <div className="h-full w-full animate-pulse rounded-full bg-[var(--brand)]/60" />
+                        </div>
+                        <p className="text-[11px] text-[var(--text-muted)]">
+                          File received · extracting chunks, generating Gemini embeddings &amp;
+                          indexing in Zilliz Cloud…
+                        </p>
+                      </div>
+                    )}
+
+                    {item.state === "done" && item.result && (
+                      <p className="mt-1 text-[11px] text-[var(--text-secondary)]">
+                        {item.result.status === "skipped"
+                          ? "Already indexed (duplicate content hash)."
+                          : `Indexed ${item.result.chunk_count} chunk${item.result.chunk_count === 1 ? "" : "s"}${item.result.page_count ? ` across ${item.result.page_count} page${item.result.page_count === 1 ? "" : "s"}` : ""}.`}
+                      </p>
+                    )}
+
+                    {item.state === "error" && item.error && (
+                      <p className="mt-1 text-[11px] text-[var(--danger)]">{item.error}</p>
+                    )}
                   </div>
 
-                  {item.state === "uploading" && (
-                    <div className="mt-2 space-y-1">
-                      <div className="h-1.5 w-full overflow-hidden rounded-full bg-[var(--surface-muted)]">
-                        <div
-                          className="h-full rounded-full bg-[var(--brand)] transition-[width] duration-150"
-                          style={{ width: `${item.progress}%` }}
-                        />
-                      </div>
-                      <p className="text-[11px] text-[var(--text-muted)] tabular-nums">
-                        {item.progress < 100
-                          ? `Uploading… ${item.progress}%`
-                          : "Processing & embedding on server…"}
-                      </p>
-                    </div>
-                  )}
-
-                  {item.state === "done" && item.result && (
-                    <p className="mt-1 text-[11px] text-[var(--text-secondary)]">
-                      {item.result.status === "skipped"
-                        ? "Already indexed (duplicate content hash)."
-                        : `Indexed ${item.result.chunk_count} chunk${item.result.chunk_count === 1 ? "" : "s"}${item.result.page_count ? ` across ${item.result.page_count} page${item.result.page_count === 1 ? "" : "s"}` : ""}.`}
-                    </p>
-                  )}
-
-                  {item.state === "error" && item.error && (
-                    <p className="mt-1 text-[11px] text-[var(--danger)]">{item.error}</p>
-                  )}
-                </div>
-
-                <div className="flex shrink-0 items-center gap-2">
-                  {item.state === "done" && item.result && (
-                    <Badge variant={item.result.status === "indexed" ? "success" : "warning"}>
-                      <CheckCircle2 className="h-3 w-3" />
-                      {item.result.status}
-                    </Badge>
-                  )}
-                  {item.state === "error" && (
-                    <>
-                      <Badge variant="danger">
-                        <AlertCircle className="h-3 w-3" />
-                        Failed
+                  <div className="flex shrink-0 items-center gap-2">
+                    {item.state === "done" && item.result && (
+                      <Badge variant={item.result.status === "indexed" ? "success" : "warning"}>
+                        <CheckCircle2 className="h-3 w-3" />
+                        {item.result.status}
                       </Badge>
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        onClick={() => void runUpload(item.id, item.file)}
-                        aria-label={`Retry uploading ${item.file.name}`}
-                        title="Retry upload"
-                      >
-                        <RotateCcw className="h-3.5 w-3.5" />
-                      </Button>
-                    </>
-                  )}
+                    )}
+                    {item.state === "error" && (
+                      <>
+                        <Badge variant={item.retryable ? "warning" : "danger"}>
+                          {cooldown > 0 ? (
+                            <>
+                              <Clock className="h-3 w-3" />
+                              Retry in {cooldown}s
+                            </>
+                          ) : (
+                            <>
+                              <AlertCircle className="h-3 w-3" />
+                              {item.retryable ? "Retryable" : "Failed"}
+                            </>
+                          )}
+                        </Badge>
+                        {item.retryable && (
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            disabled={cooldown > 0}
+                            onClick={() => void runUpload(item.id, item.file)}
+                            aria-label={`Retry uploading ${item.file.name}`}
+                            title={
+                              cooldown > 0 ? `Wait ${cooldown}s before retrying` : "Retry upload"
+                            }
+                          >
+                            <RotateCcw className="h-3.5 w-3.5" />
+                          </Button>
+                        )}
+                      </>
+                    )}
+                  </div>
                 </div>
-              </div>
-            </li>
-          ))}
+              </li>
+            );
+          })}
         </ul>
       )}
     </div>

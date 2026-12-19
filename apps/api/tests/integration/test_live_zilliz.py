@@ -81,6 +81,7 @@ def test_live_zilliz_cloud_and_gemini_end_to_end() -> None:
                 f"The unique launch verification codename is {token}."
             ).encode(),
             filename="zilliz_live_check.txt",
+            user_id="live-test-user",
             tags=["live-test"],
         )
         assert ingested.status == "indexed"
@@ -88,6 +89,7 @@ def test_live_zilliz_cloud_and_gemini_end_to_end() -> None:
 
         result = rag.query(
             "What is the unique launch verification codename mentioned in the document?",
+            user_id="live-test-user",
             top_k=3,
             filters=QueryFilters(tags=["live-test"]),
         )
@@ -100,6 +102,7 @@ def test_live_zilliz_cloud_and_gemini_end_to_end() -> None:
         events = list(
             rag.stream_query(
                 "Repeat the unique launch verification codename from the document.",
+                user_id="live-test-user",
                 top_k=3,
                 filters=QueryFilters(tags=["live-test"]),
             )
@@ -109,7 +112,7 @@ def test_live_zilliz_cloud_and_gemini_end_to_end() -> None:
         assert "token" in event_names
         assert event_names[-1] == "done"
 
-        deleted = rag.delete_document(ingested.doc_id)
+        deleted = rag.delete_document(ingested.doc_id, user_id="live-test-user")
         assert deleted.deleted_chunks == ingested.chunk_count
     finally:
         if created:

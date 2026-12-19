@@ -1,8 +1,10 @@
-"""Typer CLI wrapping RAGService and the FastAPI server."""
+"""Typer CLI wrapping RAGService, database maintenance, and legacy ownership claim."""
 
 from __future__ import annotations
 
 import asyncio
+import sys
+import uuid
 from pathlib import Path
 
 import typer
@@ -10,8 +12,16 @@ import uvicorn
 
 from psychobos.core.config import get_settings
 from psychobos.db import DatabaseManager
+from psychobos.db.repositories import (
+    ConversationRepository,
+    DocumentRepository,
+    UserRepository,
+)
 from psychobos.rag import QueryFilters, RAGError, RAGService
 from psychobos.rag.backfill import backfill_milvus_to_postgres
+
+if sys.platform == "win32":
+    asyncio.set_event_loop_policy(asyncio.WindowsSelectorEventLoopPolicy())
 
 app = typer.Typer(
     name="psychobos",
@@ -20,8 +30,13 @@ app = typer.Typer(
 )
 docs_app = typer.Typer(help="Manage indexed documents.", no_args_is_help=True)
 db_app = typer.Typer(help="Database maintenance commands.", no_args_is_help=True)
+auth_app = typer.Typer(
+    help="Authentication & ownership maintenance commands.",
+    no_args_is_help=True,
+)
 app.add_typer(docs_app, name="docs")
 app.add_typer(db_app, name="db")
+app.add_typer(auth_app, name="auth")
 
 
 def _build_service() -> RAGService:
@@ -31,7 +46,8 @@ def _build_service() -> RAGService:
 @app.command()
 def ingest(
     path: Path = typer.Argument(..., exists=True, help="File or directory (.pdf, .txt, .md)."),
-    tag: list[str] = typer.Option(default=[], help="Optional tag (repeatable)."),
+    user_id: str | None = typer.Option(None, "--user-id", help="Owner user UUID for new chunks."),
+    tag: list[str] = typer.Option([], help="Optional tag (repeatable)."),
     overwrite: bool = typer.Option(False, "--overwrite", help="Re-index if already present."),
     recursive: bool = typer.Option(
         True,
@@ -49,16 +65,13 @@ def ingest(
                 overwrite=overwrite,
                 recursive=recursive,
             )
-            if not results:
-                typer.echo(f"No supported files found in {path}.")
-                return
             for item in results:
                 typer.echo(
                     f"[{item.status}] {item.filename} "
                     f"(doc_id={item.doc_id}, chunks={item.chunk_count})"
                 )
         else:
-            item = rag.ingest_file(path, tags=tag, overwrite=overwrite)
+            item = rag.ingest_file(path, user_id=user_id, tags=tag, overwrite=overwrite)
             typer.echo(
                 f"[{item.status}] {item.filename} "
                 f"(doc_id={item.doc_id}, chunks={item.chunk_count})"
@@ -73,6 +86,7 @@ def ingest(
 @app.command()
 def query(
     question: str = typer.Argument(..., help="Question to answer using indexed documents."),
+    user_id: str = typer.Option(..., "--user-id", help="Owner user UUID for scoped retrieval."),
     top_k: int | None = typer.Option(None, "--top-k", help="Number of chunks to retrieve."),
     score_threshold: float | None = typer.Option(
         None,
@@ -82,7 +96,7 @@ def query(
     doc_id: list[str] = typer.Option([], "--doc-id", help="Filter by document ID."),
     tag: list[str] = typer.Option([], "--tag", help="Filter by tag."),
 ) -> None:
-    """Run a grounded query against indexed documents."""
+    """Run a grounded, user-scoped query against indexed documents."""
     filters = QueryFilters(
         doc_ids=doc_id or None,
         tags=tag or None,
@@ -91,6 +105,7 @@ def query(
     try:
         result = rag.query(
             question,
+            user_id=user_id,
             top_k=top_k,
             score_threshold=score_threshold,
             filters=filters if (doc_id or tag) else None,
@@ -115,7 +130,7 @@ def list_docs(
     offset: int = typer.Option(0, "--offset", min=0),
     tag: str | None = typer.Option(None, "--tag"),
 ) -> None:
-    """List indexed documents."""
+    """List indexed documents directly from Zilliz Cloud (admin inspection)."""
     rag = _build_service()
     try:
         result = rag.list_documents(limit=limit, offset=offset, tag=tag)
@@ -139,11 +154,12 @@ def list_docs(
 @docs_app.command("delete")
 def delete_doc(
     doc_id: str = typer.Argument(..., help="Document ID to delete."),
+    user_id: str | None = typer.Option(None, "--user-id", help="Optional owner filter."),
 ) -> None:
     """Delete a document and all of its vectors from Zilliz Cloud."""
     rag = _build_service()
     try:
-        result = rag.delete_document(doc_id)
+        result = rag.delete_document(doc_id, user_id=user_id)
         typer.echo(f"Deleted {result.doc_id} ({result.deleted_chunks} chunks removed).")
     except RAGError as exc:
         typer.secho(f"Error [{exc.code}]: {exc.message}", fg=typer.colors.RED, err=True)
@@ -156,7 +172,7 @@ def delete_doc(
 def backfill_db(
     page_size: int = typer.Option(500, "--page-size", min=1, max=2000),
 ) -> None:
-    """Idempotently backfill PostgreSQL document metadata from Zilliz Cloud."""
+    """Idempotently backfill unowned PostgreSQL document metadata from Zilliz Cloud."""
     settings = get_settings()
     rag = RAGService(settings)
     db = DatabaseManager(settings)
@@ -184,6 +200,83 @@ def backfill_db(
         raise typer.Exit(code=1) from exc
 
 
+@auth_app.command("claim-legacy")
+def claim_legacy(
+    user_id: str = typer.Option(..., "--user-id", help="Existing PSYCHOBOS user UUID."),
+    dry_run: bool = typer.Option(
+        True,
+        "--dry-run/--apply",
+        help="Preview affected NULL-owned rows (default) or apply ownership assignment.",
+    ),
+    confirm: bool = typer.Option(
+        False,
+        "--yes",
+        help="Confirm explicit ownership claim when using --apply.",
+    ),
+) -> None:
+    """Preview or explicitly claim NULL-owned legacy docs, conversations, and vectors."""
+    try:
+        target_uuid = uuid.UUID(user_id)
+    except ValueError as exc:
+        typer.secho("Invalid --user-id UUID.", fg=typer.colors.RED, err=True)
+        raise typer.Exit(code=1) from exc
+
+    if not dry_run and not confirm:
+        typer.secho(
+            "Refusing to apply without --yes confirmation. Run with --dry-run first.",
+            fg=typer.colors.YELLOW,
+            err=True,
+        )
+        raise typer.Exit(code=1)
+
+    settings = get_settings()
+    rag = RAGService(settings)
+    db = DatabaseManager(settings)
+
+    async def _run() -> None:
+        try:
+            async with db.session() as session:
+                user = await UserRepository(session).get_user_by_id(target_uuid)
+                if user is None:
+                    typer.secho(f"User '{target_uuid}' not found.", fg=typer.colors.RED, err=True)
+                    raise typer.Exit(code=1)
+
+                doc_repo = DocumentRepository(session)
+                conv_repo = ConversationRepository(session)
+                legacy_docs = await doc_repo.list_legacy_unowned()
+                legacy_doc_ids = [d.doc_id for d in legacy_docs]
+                legacy_convs = await conv_repo.count_legacy_unowned()
+
+                vector_count = rag._store.count_and_claim_legacy_vectors(
+                    legacy_doc_ids,
+                    user_id=str(target_uuid),
+                    dry_run=dry_run,
+                )
+
+                if dry_run:
+                    typer.echo(
+                        f"[DRY RUN] Would assign to {user.email} ({target_uuid}): "
+                        f"documents={len(legacy_doc_ids)}, "
+                        f"conversations={legacy_convs}, "
+                        f"vectors={vector_count}"
+                    )
+                    return
+
+                claimed_docs = await doc_repo.claim_legacy_documents(target_uuid)
+                claimed_convs = await conv_repo.claim_legacy_conversations(target_uuid)
+                typer.echo(
+                    f"[APPLIED] Assigned to {user.email} ({target_uuid}): "
+                    f"documents={len(claimed_docs)}, "
+                    f"conversations={claimed_convs}, "
+                    f"vectors={vector_count}"
+                )
+        finally:
+            await db.close()
+            rag.close()
+
+    asyncio.run(_run())
+
+
 @app.command()
 def serve(
     host: str = typer.Option("127.0.0.1", "--host"),
@@ -191,4 +284,6 @@ def serve(
     reload: bool = typer.Option(False, "--reload"),
 ) -> None:
     """Start the FastAPI server with uvicorn."""
+    if sys.platform == "win32":
+        asyncio.set_event_loop_policy(asyncio.WindowsSelectorEventLoopPolicy())
     uvicorn.run("psychobos.main:app", host=host, port=port, reload=reload)

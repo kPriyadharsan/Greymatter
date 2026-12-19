@@ -13,6 +13,7 @@ from langchain_core.embeddings import Embeddings
 from pymilvus import DataType, MilvusClient
 
 from psychobos.core.config import Settings, is_configured_value
+from psychobos.rag.embeddings_runner import embed_documents_batched
 from psychobos.rag.exceptions import ConfigurationError, VectorStoreError
 from psychobos.rag.models import DocumentListResult, DocumentSummary, QueryFilters
 
@@ -20,6 +21,7 @@ _OUTPUT_FIELDS = [
     "id",
     "text",
     "doc_id",
+    "user_id",
     "filename",
     "file_type",
     "content_hash",
@@ -37,20 +39,30 @@ def _escape_milvus_str(value: str) -> str:
     return value.replace("\\", "\\\\").replace('"', '\\"')
 
 
-def _doc_id_expr(doc_id: str) -> str:
-    return f'doc_id == "{_escape_milvus_str(doc_id)}"'
+def _user_id_expr(user_id: str) -> str:
+    return f'user_id == "{_escape_milvus_str(user_id)}"'
 
 
-def build_milvus_filter(filters: QueryFilters | None) -> str | None:
-    """Convert domain QueryFilters into a Milvus boolean filter expression."""
-    if not filters:
-        return None
+def _doc_id_expr(doc_id: str, *, user_id: str | None = None) -> str:
+    base = f'doc_id == "{_escape_milvus_str(doc_id)}"'
+    if user_id:
+        return f"{_user_id_expr(user_id)} and {base}"
+    return base
 
+
+def build_milvus_filter(
+    filters: QueryFilters | None = None,
+    *,
+    user_id: str | None = None,
+) -> str | None:
+    """Convert owner ``user_id`` + domain QueryFilters into a Milvus boolean filter."""
     clauses: list[str] = []
-    if filters.doc_ids:
+    if user_id:
+        clauses.append(_user_id_expr(user_id))
+    if filters and filters.doc_ids:
         quoted = ", ".join(f'"{_escape_milvus_str(d)}"' for d in filters.doc_ids)
         clauses.append(f"doc_id in [{quoted}]")
-    if filters.tags:
+    if filters and filters.tags:
         tags_json = json.dumps(filters.tags)
         clauses.append(f"json_contains_any(tags, {tags_json})")
 
@@ -169,6 +181,12 @@ class MilvusStore:
                     max_length=128,
                 )
                 schema.add_field(
+                    field_name="user_id",
+                    datatype=DataType.VARCHAR,
+                    max_length=128,
+                    nullable=True,
+                )
+                schema.add_field(
                     field_name="filename",
                     datatype=DataType.VARCHAR,
                     max_length=512,
@@ -213,6 +231,7 @@ class MilvusStore:
                 return
 
             info = client.describe_collection(collection_name=self.collection_name)
+            field_names = {f.get("name") for f in info.get("fields", [])}
             for field in info.get("fields", []):
                 if field.get("name") == "vector":
                     existing_dim = field.get("params", {}).get("dim")
@@ -225,6 +244,23 @@ class MilvusStore:
                             "Do not modify the existing collection in place; create a new "
                             "collection or update GEMINI_EMBEDDING_DIM."
                         )
+            # Non-destructive schema upgrade if an older collection lacks nullable user_id.
+            if "user_id" not in field_names:
+                if not hasattr(client, "add_collection_field"):
+                    raise VectorStoreError(
+                        f"Collection '{self.collection_name}' lacks required 'user_id' field and "
+                        "this client cannot add it non-destructively."
+                    )
+                field_schema = client.create_field_schema(
+                    field_name="user_id",
+                    datatype=DataType.VARCHAR,
+                    max_length=128,
+                    nullable=True,
+                )
+                client.add_collection_field(
+                    collection_name=self.collection_name,
+                    field_schema=field_schema,
+                )
         except (VectorStoreError, ConfigurationError):
             raise
         except Exception as exc:
@@ -233,7 +269,7 @@ class MilvusStore:
             ) from exc
 
     def add_documents(self, docs: list[Document], ids: list[str]) -> list[str]:
-        """Embed chunks with the shared Gemini embeddings provider and upsert into Milvus."""
+        """Embed chunks in paced, retry-aware batches and validate before upserting."""
         if not docs:
             return []
         self.ensure_collection()
@@ -241,7 +277,11 @@ class MilvusStore:
         embeddings = self._get_embeddings()
 
         texts = [doc.page_content for doc in docs]
-        vectors = embeddings.embed_documents(texts)
+        vectors, _stats = embed_documents_batched(
+            embeddings,
+            texts,
+            settings=self._settings,
+        )
 
         rows: list[dict[str, Any]] = []
         for point_id, doc, vector in zip(ids, docs, vectors, strict=True):
@@ -257,6 +297,7 @@ class MilvusStore:
                     "vector": vector,
                     "text": doc.page_content,
                     "doc_id": str(meta.get("doc_id", "")),
+                    "user_id": str(meta["user_id"]) if meta.get("user_id") else None,
                     "filename": str(meta.get("filename", "unknown")),
                     "file_type": str(meta.get("file_type", "unknown")),
                     "content_hash": str(meta.get("content_hash", "")),
@@ -279,17 +320,24 @@ class MilvusStore:
         self,
         query: str,
         *,
+        user_id: str,
         k: int,
         score_threshold: float | None = None,
         filters: QueryFilters | None = None,
     ) -> list[tuple[Document, float]]:
-        """Run COSINE similarity search with optional threshold and metadata filter."""
+        """Run COSINE similarity search strictly scoped to ``user_id``."""
+        if not user_id or not user_id.strip():
+            raise VectorStoreError(
+                "Refusing to run vector search without a verified owner user_id."
+            )
+
         self.ensure_collection()
         client = self._get_client()
         embeddings = self._get_embeddings()
 
         query_vec = embeddings.embed_query(query)
-        expr = build_milvus_filter(filters)
+        expr = build_milvus_filter(filters, user_id=user_id.strip())
+        assert expr is not None
 
         try:
             kwargs: dict[str, Any] = {
@@ -297,9 +345,8 @@ class MilvusStore:
                 "data": [query_vec],
                 "limit": k,
                 "output_fields": _OUTPUT_FIELDS,
+                "filter": expr,
             }
-            if expr:
-                kwargs["filter"] = expr
             raw_results = client.search(**kwargs)
         except Exception as exc:
             raise VectorStoreError(f"Milvus similarity search failed: {exc}") from exc
@@ -311,8 +358,12 @@ class MilvusStore:
             if score_threshold is not None and score < score_threshold:
                 continue
             entity = hit.get("entity") or {}
+            # Defense-in-depth check: never return a chunk belonging to another user or NULL.
+            if entity.get("user_id") != user_id.strip():
+                continue
             metadata = {
                 "doc_id": entity.get("doc_id", ""),
+                "user_id": entity.get("user_id"),
                 "filename": entity.get("filename", "unknown"),
                 "file_type": entity.get("file_type", "unknown"),
                 "content_hash": entity.get("content_hash", ""),
@@ -338,15 +389,15 @@ class MilvusStore:
         except Exception as exc:
             raise VectorStoreError(f"Failed to read Milvus collection stats: {exc}") from exc
 
-    def get_document(self, doc_id: str) -> DocumentSummary | None:
-        """Aggregate chunk metadata for a single document ID."""
+    def get_document(self, doc_id: str, *, user_id: str | None = None) -> DocumentSummary | None:
+        """Aggregate chunk metadata for a single document ID (scoped if user_id set)."""
         client = self._get_client()
         try:
             if not client.has_collection(collection_name=self.collection_name):
                 return None
             rows = client.query(
                 collection_name=self.collection_name,
-                filter=_doc_id_expr(doc_id),
+                filter=_doc_id_expr(doc_id, user_id=user_id),
                 output_fields=_OUTPUT_FIELDS,
                 limit=16384,
             )
@@ -422,7 +473,13 @@ class MilvusStore:
             offset=offset,
         )
 
-    def delete_stale_chunks(self, doc_id: str, keep_ids: set[str]) -> int:
+    def delete_stale_chunks(
+        self,
+        doc_id: str,
+        keep_ids: set[str],
+        *,
+        user_id: str | None = None,
+    ) -> int:
         """Delete chunks for ``doc_id`` whose IDs are not in ``keep_ids``."""
         client = self._get_client()
         try:
@@ -430,7 +487,7 @@ class MilvusStore:
                 return 0
             rows = client.query(
                 collection_name=self.collection_name,
-                filter=_doc_id_expr(doc_id),
+                filter=_doc_id_expr(doc_id, user_id=user_id),
                 output_fields=["id"],
                 limit=16384,
             )
@@ -444,26 +501,60 @@ class MilvusStore:
                 f"Failed to delete stale chunks for document '{doc_id}' in Milvus: {exc}"
             ) from exc
 
-    def delete_document(self, doc_id: str) -> int:
-        """Delete all chunks belonging to ``doc_id`` and return the deleted count."""
+    def delete_document(self, doc_id: str, *, user_id: str | None = None) -> int:
+        """Delete all chunks belonging to ``doc_id`` (and ``user_id`` when provided)."""
         client = self._get_client()
+        flt = _doc_id_expr(doc_id, user_id=user_id)
         try:
             if not client.has_collection(collection_name=self.collection_name):
                 return 0
             rows = client.query(
                 collection_name=self.collection_name,
-                filter=_doc_id_expr(doc_id),
+                filter=flt,
                 output_fields=["id"],
                 limit=16384,
             )
             if not rows:
                 return 0
-            client.delete(collection_name=self.collection_name, filter=_doc_id_expr(doc_id))
+            client.delete(collection_name=self.collection_name, filter=flt)
             return len(rows)
         except Exception as exc:
             raise VectorStoreError(
                 f"Failed to delete document '{doc_id}' in Milvus: {exc}"
             ) from exc
+
+    def count_and_claim_legacy_vectors(
+        self,
+        doc_ids: list[str],
+        *,
+        user_id: str,
+        dry_run: bool = True,
+    ) -> int:
+        """Preview or assign ``user_id`` strictly to NULL-owned vectors for given doc IDs."""
+        if not doc_ids:
+            return 0
+        self.ensure_collection()
+        client = self._get_client()
+        if not client.has_collection(collection_name=self.collection_name):
+            return 0
+
+        total_updated = 0
+        fields_with_vector = [*_OUTPUT_FIELDS, "vector"]
+        for doc_id in doc_ids:
+            rows = client.query(
+                collection_name=self.collection_name,
+                filter=_doc_id_expr(doc_id),
+                output_fields=fields_with_vector,
+                limit=16384,
+            )
+            unowned = [r for r in rows if not r.get("user_id")]
+            if not unowned:
+                continue
+            total_updated += len(unowned)
+            if not dry_run:
+                patched = [{**r, "user_id": user_id} for r in unowned]
+                client.upsert(collection_name=self.collection_name, data=patched)
+        return total_updated
 
     def iter_all_documents(self, *, page_size: int = 500) -> list[DocumentSummary]:
         """Paginate through all Milvus chunks to reconstruct document summaries for backfill."""

@@ -4,6 +4,8 @@ from psychobos.rag.citations import CitationValidation, extract_citation_indices
 from psychobos.rag.exceptions import (
     ConfigurationError,
     DocumentNotFoundError,
+    EmbeddingError,
+    EmbeddingRateLimitError,
     FileTooLargeError,
     GenerationError,
     IngestionError,
@@ -34,6 +36,8 @@ __all__ = [
     "DocumentListResult",
     "DocumentNotFoundError",
     "DocumentSummary",
+    "EmbeddingError",
+    "EmbeddingRateLimitError",
     "FileTooLargeError",
     "GenerationError",
     "HealthStatus",
