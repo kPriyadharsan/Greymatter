@@ -146,7 +146,7 @@ export function FileDropzone({ onUploaded, requireAuth }: FileDropzoneProps) {
                   retryable: !isDaily,
                   retryAfterSeconds: isDaily ? 0 : (err.retryAfterSeconds ?? 15),
                   error: isDaily
-                    ? "The daily Gemini embedding budget has been reached. Your file is preserved locally here; please try again after the daily quota resets."
+                    ? "The daily document preparation limit has been reached. Your file is preserved locally here; please try again after the limit resets."
                     : "The AI embedding service has reached its temporary request limit. Your document was not fully indexed. Please retry after the indicated delay.",
                 }
               : item,
@@ -326,8 +326,7 @@ export function FileDropzone({ onUploaded, requireAuth }: FileDropzoneProps) {
                           <div className="h-full w-full animate-pulse rounded-full bg-[var(--brand)]/60" />
                         </div>
                         <p className="text-[11px] text-[var(--text-muted)]">
-                          File received · extracting chunks, generating Gemini embeddings &amp;
-                          indexing in Zilliz Cloud…
+                          File received · preparing your document for search &amp; answers…
                         </p>
                       </div>
                     )}

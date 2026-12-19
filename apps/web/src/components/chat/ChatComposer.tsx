@@ -14,6 +14,7 @@ interface ChatComposerProps {
   onSend: (question: string) => void;
   onStop: () => void;
   requireAuth?: () => boolean;
+  disabled?: boolean;
   externalDraft?: string | null;
   onClearExternalDraft?: () => void;
 }
@@ -26,6 +27,7 @@ export function ChatComposer({
   onSend,
   onStop,
   requireAuth,
+  disabled = false,
   externalDraft,
   onClearExternalDraft,
 }: ChatComposerProps) {
@@ -81,7 +83,7 @@ export function ChatComposer({
 
   const submit = () => {
     const trimmed = value.trim();
-    if (!trimmed || isStreaming) return;
+    if (!trimmed || isStreaming || disabled) return;
     if (requireAuth && !requireAuth()) {
       return;
     }
@@ -205,9 +207,14 @@ export function ChatComposer({
           onChange={(e) => setValue(e.target.value)}
           onKeyDown={handleKeyDown}
           rows={1}
-          placeholder="Ask anything about your documents..."
+          disabled={disabled}
+          placeholder={
+            disabled
+              ? "Upload a document to start asking questions..."
+              : "Ask anything about your documents..."
+          }
           aria-label="Ask anything about your documents"
-          className="max-h-40 min-h-[40px] flex-1 resize-none bg-transparent px-2 py-2 text-[15px] text-[var(--text)] placeholder:text-[var(--text-muted)] focus:outline-none"
+          className="max-h-40 min-h-[40px] flex-1 resize-none bg-transparent px-2 py-2 text-[15px] text-[var(--text)] placeholder:text-[var(--text-muted)] focus:outline-none disabled:cursor-not-allowed disabled:opacity-60"
         />
 
         {isStreaming ? (
@@ -228,7 +235,7 @@ export function ChatComposer({
             variant="primary"
             size="icon"
             className="h-10 w-10 shrink-0 rounded-full bg-[var(--brand)] text-white hover:bg-[var(--accent-hover)] disabled:opacity-40"
-            disabled={!value.trim()}
+            disabled={disabled || !value.trim()}
             aria-label="Send question"
             title="Send (Enter)"
           >

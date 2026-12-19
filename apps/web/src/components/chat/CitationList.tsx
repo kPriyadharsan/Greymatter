@@ -11,6 +11,7 @@ interface CitationListProps {
   validated: boolean;
   activeCitationIndex: number | null;
   onSelectCitation: (index: number | null) => void;
+  availableDocIds?: Set<string>;
 }
 
 export function CitationList({
@@ -19,6 +20,7 @@ export function CitationList({
   validated,
   activeCitationIndex,
   onSelectCitation,
+  availableDocIds,
 }: CitationListProps) {
   const [expandedAll, setExpandedAll] = useState(false);
 
@@ -119,15 +121,20 @@ export function CitationList({
                 )}
               </div>
 
-              {src.doc_id && (
-                <Link
-                  to={`/knowledge-base?doc=${encodeURIComponent(src.doc_id)}`}
-                  className="inline-flex shrink-0 items-center gap-1 text-[12px] font-medium text-[var(--brand)] transition-opacity hover:opacity-80"
-                >
-                  Open document
-                  <ArrowUpRight className="h-3.5 w-3.5" />
-                </Link>
-              )}
+              {src.doc_id &&
+                (availableDocIds && !availableDocIds.has(src.doc_id) ? (
+                  <span className="shrink-0 text-[12px] italic text-[var(--text-muted)]">
+                    Source unavailable
+                  </span>
+                ) : (
+                  <Link
+                    to={`/knowledge-base?doc=${encodeURIComponent(src.doc_id)}`}
+                    className="inline-flex shrink-0 items-center gap-1 text-[12px] font-medium text-[var(--brand)] transition-opacity hover:opacity-80"
+                  >
+                    Open document
+                    <ArrowUpRight className="h-3.5 w-3.5" />
+                  </Link>
+                ))}
             </div>
 
             {src.snippet ? (

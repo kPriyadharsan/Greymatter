@@ -104,6 +104,25 @@ class ConversationRepository:
         record.updated_at = _utcnow()
         await self._session.commit()
 
+    async def rename(
+        self,
+        conversation_id: uuid.UUID,
+        *,
+        user_id: uuid.UUID,
+        title: str,
+    ) -> ConversationRecord | None:
+        record = await self.get(conversation_id, user_id=user_id)
+        if record is None:
+            return None
+        cleaned = " ".join(title.strip().split())
+        if not cleaned:
+            raise ValueError("Conversation title must not be empty.")
+        record.title = cleaned[:200]
+        record.updated_at = _utcnow()
+        await self._session.commit()
+        await self._session.refresh(record)
+        return record
+
     async def delete(self, conversation_id: uuid.UUID, *, user_id: uuid.UUID) -> bool:
         record = await self.get(conversation_id, user_id=user_id)
         if record is None:

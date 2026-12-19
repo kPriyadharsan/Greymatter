@@ -12,6 +12,7 @@ from psychobos.api.schemas import (
     ConversationDetailResponse,
     ConversationListResponse,
     ConversationSummaryResponse,
+    ConversationUpdateRequest,
     DeleteConversationResponse,
     MessageResponse,
     SourceCitationResponse,
@@ -19,7 +20,7 @@ from psychobos.api.schemas import (
 from psychobos.db import DatabaseManager, classify_db_error
 from psychobos.db.models import UserRecord
 from psychobos.db.repositories import ConversationRepository, MessageRepository
-from psychobos.rag import DocumentNotFoundError, RAGError
+from psychobos.rag import DocumentNotFoundError, IngestionError, RAGError
 
 router = APIRouter(prefix="/api/v1/conversations", tags=["conversations"])
 
@@ -131,6 +132,39 @@ async def get_conversation(
             )
             for m in msgs
         ],
+    )
+
+
+@router.patch("/{conversation_id}", response_model=ConversationSummaryResponse)
+async def rename_conversation(
+    conversation_id: UUID,
+    payload: ConversationUpdateRequest,
+    user: UserRecord = Depends(require_current_user),
+    _csrf: None = Depends(require_csrf),
+    db: DatabaseManager = Depends(get_db_manager),
+) -> ConversationSummaryResponse:
+    """Rename an owned conversation (404 if missing or owned by another user)."""
+    try:
+        async with db.session() as session:
+            record = await ConversationRepository(session).rename(
+                conversation_id,
+                user_id=user.id,
+                title=payload.title,
+            )
+    except ValueError as exc:
+        raise IngestionError(str(exc)) from exc
+    except RAGError:
+        raise
+    except Exception as exc:
+        raise classify_db_error(exc) from exc
+
+    if record is None:
+        raise DocumentNotFoundError(f"Conversation '{conversation_id}' not found.")
+    return ConversationSummaryResponse(
+        id=record.id,
+        title=record.title,
+        created_at=record.created_at,
+        updated_at=record.updated_at,
     )
 
 

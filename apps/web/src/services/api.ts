@@ -286,6 +286,21 @@ export async function getConversation(
   );
 }
 
+/** PATCH /api/v1/conversations/{conversation_id} */
+export async function renameConversation(
+  conversationId: string,
+  title: string,
+): Promise<ConversationSummary> {
+  return requestJson<ConversationSummary>(
+    `/api/v1/conversations/${encodeURIComponent(conversationId)}`,
+    {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ title }),
+    },
+  );
+}
+
 /** DELETE /api/v1/conversations/{conversation_id} */
 export async function deleteConversation(
   conversationId: string,

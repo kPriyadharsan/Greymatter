@@ -54,10 +54,19 @@ def test_conversation_crud_and_query_persistence(api_client: TestClient) -> None
     assert msgs[1]["citations"][0]["cited"] is True
     assert msgs[3]["status"] == "complete"
 
+    # Rename conversation
+    renamed = api_client.patch(
+        f"/api/v1/conversations/{conv_id}",
+        json={"title": "  Renamed   history chat  "},
+    )
+    assert renamed.status_code == 200
+    assert renamed.json()["title"] == "Renamed history chat"
+
     # List & delete
     listed = api_client.get("/api/v1/conversations")
     assert listed.status_code == 200
     assert listed.json()["total"] == 1
+    assert listed.json()["items"][0]["title"] == "Renamed history chat"
 
     deleted = api_client.delete(f"/api/v1/conversations/{conv_id}")
     assert deleted.status_code == 200

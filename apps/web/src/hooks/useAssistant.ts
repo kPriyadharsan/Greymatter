@@ -5,6 +5,7 @@ import {
   deleteConversation,
   getConversation,
   listConversations,
+  renameConversation as apiRenameConversation,
   streamQueryRag,
 } from "@/services/api";
 import type {
@@ -128,6 +129,16 @@ export function useAssistant(enabled = true) {
     setIsStreaming(false);
     setActiveConversationId(null);
     setMessages([]);
+  }, []);
+
+  const renameConversation = useCallback(async (conversationId: string, title: string) => {
+    const updated = await apiRenameConversation(conversationId, title);
+    setConversations((prev) =>
+      prev
+        .map((c) => (c.id === conversationId ? updated : c))
+        .sort((a, b) => new Date(b.updated_at).getTime() - new Date(a.updated_at).getTime()),
+    );
+    return updated;
   }, []);
 
   const removeConversation = useCallback(
@@ -305,6 +316,7 @@ export function useAssistant(enabled = true) {
     stopStreaming,
     startNewConversation,
     selectConversation,
+    renameConversation,
     removeConversation,
     refreshConversations,
   };

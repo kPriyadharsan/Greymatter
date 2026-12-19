@@ -158,7 +158,13 @@ function renderFormattedAnswer(
 /**
  * Editorial research-workspace response layout (avoids generic chatbot bubble styling).
  */
-export function MessageBubble({ message }: { message: ChatMessage }) {
+export function MessageBubble({
+  message,
+  availableDocIds,
+}: {
+  message: ChatMessage;
+  availableDocIds?: Set<string>;
+}) {
   const [activeCitation, setActiveCitation] = useState<number | null>(null);
   const isUser = message.role === "user";
 
@@ -231,6 +237,7 @@ export function MessageBubble({ message }: { message: ChatMessage }) {
             validated={!message.isStreaming && message.citationStatus !== undefined}
             activeCitationIndex={activeCitation}
             onSelectCitation={setActiveCitation}
+            availableDocIds={availableDocIds}
           />
         )}
       </div>

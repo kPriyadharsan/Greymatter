@@ -266,8 +266,8 @@ export function UploadDocumentPanel({
         setRetryAfterSeconds(isDaily ? 0 : (err.retryAfterSeconds ?? 15));
         setErrorMsg(
           isDaily
-            ? "The daily Gemini embedding budget has been reached. Your file stays selected here for retry after quota resets."
-            : "Gemini embedding quota is temporarily busy. Any previous active version remains safe and searchable.",
+            ? "The daily document preparation limit has been reached. Your file stays selected here for retry later."
+            : "The service is temporarily busy. Any previous active version remains safe and searchable.",
         );
         return;
       }
@@ -575,8 +575,7 @@ export function UploadDocumentPanel({
             <div className="h-full w-full animate-pulse rounded-full bg-[var(--brand)]/60" />
           </div>
           <p className="text-[11px] text-[var(--text-muted)]">
-            Extracting text, generating Gemini embeddings under shared quota, staging vectors in
-            Zilliz Cloud &amp; activating version…
+            Preparing your document so you can search it and ask questions…
           </p>
         </div>
       )}

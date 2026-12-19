@@ -272,7 +272,7 @@ export function SettingsPage({
 
         <div className="mt-4">
           <Row
-            label="Gemini credentials"
+            label="AI provider credentials"
             value={health ? (health.gemini_configured ? "Configured" : "Not configured") : "—"}
           />
           <Row
@@ -295,7 +295,7 @@ export function SettingsPage({
         <div className="mt-4 flex items-start gap-2.5 rounded-lg border border-[var(--border)] bg-[var(--surface-muted)] px-3.5 py-2.5 text-xs text-[var(--text-secondary)]">
           <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-[var(--brand)]" />
           <p>
-            Gemini, Zilliz Cloud, and PostgreSQL credentials are never sent to the browser or
+            AI, vector search, and database credentials are never sent to the browser or
             bundled into frontend environment variables. Configure them exclusively in the backend
             environment.
           </p>
@@ -336,7 +336,7 @@ export function SettingsPage({
           <Row label="Frontend version" value="0.1.0" mono />
           <Row
             label="Architecture"
-            value="React + Vite → FastAPI → RAG Package → LangChain → Zilliz Cloud + Gemini + Neon PostgreSQL"
+            value="PSYCHOBOS Workspace — Persistent Document Library & AI Retrieval"
           />
           <Row
             label="Authentication"

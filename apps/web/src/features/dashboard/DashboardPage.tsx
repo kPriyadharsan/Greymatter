@@ -12,6 +12,7 @@ import { Link, useNavigate } from "react-router-dom";
 import { Button } from "@/components/ui/Button";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { useAuth } from "@/contexts/AuthContext";
+import { useChat } from "@/contexts/ChatContext";
 import { useDocuments } from "@/hooks/useDocuments";
 import { formatRelativeDate } from "@/lib/format";
 
@@ -35,6 +36,7 @@ function formatFileTypeLabel(fileType: string): string {
 export function DashboardPage() {
   const navigate = useNavigate();
   const { isAuthenticated, openSignInModal } = useAuth();
+  const { startNewConversation, setSelectedDocIds, eligibleDocCount } = useChat();
 
   const { documents, loading, error, refresh } = useDocuments({
     limit: 6,
@@ -90,7 +92,19 @@ export function DashboardPage() {
             variant="secondary"
             size="md"
             className="h-11 rounded-full border-[var(--ai-accent)]/30 bg-[var(--ai-soft)] px-6 text-[14px] font-medium text-[var(--ai-accent)] transition-colors hover:border-[var(--ai-accent)]/60 hover:bg-[var(--ai-soft)]"
-            onClick={() => navigate("/assistant")}
+            onClick={() => {
+              if (!isAuthenticated) {
+                openSignInModal();
+                return;
+              }
+              if (eligibleDocCount === 0) {
+                navigate("/upload?mode=new");
+                return;
+              }
+              setSelectedDocIds([]);
+              startNewConversation();
+              navigate("/assistant");
+            }}
           >
             <Sparkles className="h-4 w-4" />
             Ask anything
