@@ -1,4 +1,4 @@
-"""Document ORM model (relational source of truth for document metadata)."""
+"""Document ORM model (relational source of truth for private library metadata)."""
 
 from __future__ import annotations
 
@@ -26,6 +26,7 @@ if TYPE_CHECKING:
     from psychobos.db.models.document_version import DocumentVersionRecord
 
 DOCUMENT_STATUSES = ("pending", "processing", "indexed", "failed", "deleting")
+DOCUMENT_CATEGORIES = ("Book", "Research Paper", "Notes", "Documentation", "Other")
 
 
 def _utcnow() -> datetime:
@@ -41,9 +42,14 @@ class DocumentRecord(Base):
             "status IN ('pending', 'processing', 'indexed', 'failed', 'deleting')",
             name="ck_documents_status",
         ),
+        CheckConstraint(
+            "category IN ('Book', 'Research Paper', 'Notes', 'Documentation', 'Other')",
+            name="ck_documents_category",
+        ),
         Index("ix_documents_status", "status"),
         Index("ix_documents_updated_at", "updated_at"),
         Index("ix_documents_user_id", "user_id"),
+        Index("ix_documents_category", "category"),
         Index(
             "uq_documents_user_content_hash",
             "user_id",
@@ -60,6 +66,12 @@ class DocumentRecord(Base):
         ForeignKey("users.id", name="fk_documents_user_id", ondelete="SET NULL"),
         nullable=True,
     )
+    title: Mapped[str] = mapped_column(String(512), nullable=False, default="")
+    author: Mapped[str | None] = mapped_column(String(256), nullable=True)
+    subtitle: Mapped[str | None] = mapped_column(String(512), nullable=True)
+    category: Mapped[str] = mapped_column(String(32), nullable=False, default="Other")
+    publication_year: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    description: Mapped[str | None] = mapped_column(Text, nullable=True)
     filename: Mapped[str] = mapped_column(String(512), nullable=False)
     file_type: Mapped[str] = mapped_column(String(32), nullable=False)
     content_hash: Mapped[str] = mapped_column(String(128), nullable=False)
@@ -98,6 +110,12 @@ class DocumentRecord(Base):
     def to_metadata_dict(self) -> dict[str, Any]:
         return {
             "doc_id": self.doc_id,
+            "title": self.title or self.filename,
+            "author": self.author,
+            "subtitle": self.subtitle,
+            "category": self.category,
+            "publication_year": self.publication_year,
+            "description": self.description,
             "filename": self.filename,
             "file_type": self.file_type,
             "content_hash": self.content_hash,

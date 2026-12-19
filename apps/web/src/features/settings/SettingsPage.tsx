@@ -1,10 +1,14 @@
-import { Moon, RefreshCw, ShieldCheck, Sun } from "lucide-react";
+import { useCallback, useEffect, useState } from "react";
+import { HardDrive, Moon, RefreshCw, ShieldCheck, Sun } from "lucide-react";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
+import { useAuth } from "@/contexts/AuthContext";
 import type { Theme } from "@/hooks/useTheme";
 import { API_BASE_URL } from "@/lib/env";
-import type { HealthResponse } from "@/types/api";
+import { formatBytes } from "@/lib/format";
+import { ApiError, fetchStorageSummary } from "@/services/api";
+import type { HealthResponse, StorageSummary } from "@/types/api";
 
 interface SettingsPageProps {
   theme: Theme;
@@ -36,8 +40,129 @@ export function SettingsPage({
   healthError,
   onRefreshHealth,
 }: SettingsPageProps) {
+  const { isAuthenticated, openSignInModal } = useAuth();
+  const [storage, setStorage] = useState<StorageSummary | null>(null);
+  const [storageLoading, setStorageLoading] = useState(false);
+  const [storageError, setStorageError] = useState<string | null>(null);
+
+  const loadStorage = useCallback(
+    async (signal?: AbortSignal) => {
+      if (!isAuthenticated) {
+        setStorage(null);
+        setStorageError(null);
+        return;
+      }
+      setStorageLoading(true);
+      setStorageError(null);
+      try {
+        const res = await fetchStorageSummary(signal);
+        setStorage(res);
+      } catch (err) {
+        if (err instanceof DOMException && err.name === "AbortError") return;
+        setStorageError(err instanceof ApiError ? err.message : "Failed to load storage estimates.");
+      } finally {
+        setStorageLoading(false);
+      }
+    },
+    [isAuthenticated],
+  );
+
+  useEffect(() => {
+    const controller = new AbortController();
+    void loadStorage(controller.signal);
+    return () => controller.abort();
+  }, [loadStorage]);
+
   return (
     <div className="mx-auto max-w-3xl space-y-6 p-4 lg:p-6">
+      {/* My Storage (per-user estimates only) */}
+      <Card className="p-5">
+        <div className="flex items-start justify-between gap-4">
+          <div>
+            <div className="flex items-center gap-2">
+              <HardDrive className="h-4 w-4 text-[var(--brand)]" />
+              <h2 className="text-sm font-semibold text-[var(--text)]">My Storage</h2>
+              <Badge variant="neutral">Estimates</Badge>
+            </div>
+            <p className="mt-0.5 text-xs text-[var(--text-muted)]">
+              Estimated indexed footprint for your private library only. Original PDFs are not
+              archived in PostgreSQL or Zilliz Cloud.
+            </p>
+          </div>
+          {isAuthenticated && (
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => void loadStorage()}
+              disabled={storageLoading}
+            >
+              <RefreshCw className={`h-3.5 w-3.5 ${storageLoading ? "animate-spin" : ""}`} />
+              Refresh
+            </Button>
+          )}
+        </div>
+
+        {!isAuthenticated ? (
+          <div className="mt-4 flex flex-col items-start justify-between gap-3 rounded-lg border border-[var(--border)] bg-[var(--surface-muted)] p-3.5 sm:flex-row sm:items-center">
+            <p className="text-xs text-[var(--text-secondary)]">
+              Sign in with Google to view your private library storage estimates.
+            </p>
+            <Button variant="primary" size="sm" onClick={openSignInModal}>
+              Continue with Google
+            </Button>
+          </div>
+        ) : storageError ? (
+          <p className="mt-4 text-xs text-[var(--danger)]">{storageError}</p>
+        ) : storage ? (
+          <div className="mt-4">
+            <Row
+              label="Documents in My Library"
+              value={String(storage.documents_count)}
+              mono
+            />
+            <Row
+              label="Active versions"
+              value={String(storage.active_versions_count)}
+              mono
+            />
+            <Row
+              label="Active indexed chunks"
+              value={String(storage.active_chunks_count)}
+              mono
+            />
+            <Row
+              label="Estimated indexed text size"
+              value={formatBytes(storage.estimated_text_bytes)}
+              mono
+            />
+            <Row
+              label={`Estimated embedding payload (${storage.embedding_dim}-dim float32)`}
+              value={formatBytes(storage.estimated_embedding_bytes)}
+              mono
+            />
+            <Row
+              label="Estimated combined indexed payload"
+              value={formatBytes(storage.estimated_total_bytes)}
+              mono
+            />
+            <Row
+              label="Previous (superseded) version metadata records"
+              value={String(storage.previous_versions_count)}
+              mono
+            />
+            {storage.failed_versions_count > 0 && (
+              <Row
+                label="Failed version attempts"
+                value={String(storage.failed_versions_count)}
+                mono
+              />
+            )}
+          </div>
+        ) : (
+          <p className="mt-4 text-xs text-[var(--text-muted)]">Loading storage estimates…</p>
+        )}
+      </Card>
+
       {/* Backend connection & health */}
       <Card className="p-5">
         <div className="flex items-start justify-between gap-4">
@@ -114,7 +239,8 @@ export function SettingsPage({
           )}
         </div>
         <p className="mt-0.5 text-xs text-[var(--text-muted)]">
-          Relational source of truth for document metadata, versions, and conversations.
+          Relational source of truth for document metadata, versions, quota budgets, and
+          conversations.
         </p>
         <div className="mt-4">
           <Row label="Database type" value={health?.database.provider ?? "PostgreSQL"} />

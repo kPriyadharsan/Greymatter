@@ -215,7 +215,13 @@ class QuotaCoordinator:
         *,
         requests: int = 1,
         estimated_tokens: int = 0,
+        allow_local_fallback: bool | None = None,
     ) -> QuotaReservation:
+        use_fallback = (
+            self._settings.gemini_quota_local_fallback
+            if allow_local_fallback is None
+            else allow_local_fallback
+        )
         if self._db_manager is not None and getattr(self._db_manager, "is_configured", False):
             try:
                 return await self._reserve_in_db(
@@ -224,7 +230,7 @@ class QuotaCoordinator:
                     estimated_tokens=estimated_tokens,
                 )
             except Exception as exc:
-                if not self._settings.gemini_quota_local_fallback:
+                if not use_fallback:
                     logger.warning(
                         "Shared Neon quota coordinator unavailable (%s); failing closed.",
                         type(exc).__name__,
@@ -238,6 +244,16 @@ class QuotaCoordinator:
                     "Shared Neon quota coordinator unavailable (%s); using PROCESS-LOCAL fallback.",
                     type(exc).__name__,
                 )
+
+        if not use_fallback and self._db_manager is not None:
+            logger.warning(
+                "Shared Neon quota coordinator not configured; failing closed for HTTP upload."
+            )
+            return QuotaReservation(
+                allowed=False,
+                denied_code="GEMINI_RATE_LIMITED",
+                retry_after_seconds=5,
+            )
 
         return self._fallback.reserve(
             limits,

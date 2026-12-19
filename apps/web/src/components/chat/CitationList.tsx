@@ -69,7 +69,7 @@ export function CitationList({
               {isCited && <Check className="h-3 w-3 shrink-0 text-[var(--brand)]" />}
               <span className="font-mono font-semibold">[{src.index}]</span>
               <FileText className="h-3 w-3 shrink-0" />
-              <span className="max-w-[180px] truncate">{src.filename}</span>
+              <span className="max-w-[180px] truncate">{src.title || src.filename}</span>
               {src.page != null && <span className="shrink-0 opacity-80">p.{src.page}</span>}
             </button>
           );
@@ -89,7 +89,15 @@ export function CitationList({
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex flex-wrap items-center gap-2 font-medium text-[var(--text)]">
                 <span className="font-mono text-[var(--brand)]">[{src.index}]</span>
-                <span>{src.filename}</span>
+                <span>{src.title || src.filename}</span>
+                {src.author && (
+                  <span className="font-normal text-[var(--text-secondary)]">by {src.author}</span>
+                )}
+                {src.title && src.title !== src.filename && (
+                  <span className="font-mono text-[11px] font-normal text-[var(--text-muted)]">
+                    ({src.filename})
+                  </span>
+                )}
                 {src.page != null && (
                   <span className="text-[var(--text-muted)]">· Page {src.page}</span>
                 )}

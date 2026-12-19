@@ -14,19 +14,23 @@ interface TopBarProps {
 const routeMeta: Record<string, { title: string; subtitle: string }> = {
   "/": {
     title: "Dashboard",
-    subtitle: "Workspace overview and indexed knowledge base metrics",
+    subtitle: "Workspace overview and indexed library metrics",
   },
   "/knowledge-base": {
-    title: "Knowledge Base",
-    subtitle: "Upload, inspect, and manage indexed PDF, TXT, and Markdown documents",
+    title: "My Library",
+    subtitle: "Your private digital bookshelf, versions, and document metadata",
+  },
+  "/library": {
+    title: "My Library",
+    subtitle: "Your private digital bookshelf, versions, and document metadata",
   },
   "/assistant": {
     title: "AI Assistant",
-    subtitle: "Grounded answers streamed from your indexed documents with citations",
+    subtitle: "Grounded answers streamed from your active library versions with citations",
   },
   "/settings": {
     title: "Settings",
-    subtitle: "Backend connectivity, vector store status, and workspace preferences",
+    subtitle: "My Storage estimates, backend connectivity, and workspace preferences",
   },
 };
 

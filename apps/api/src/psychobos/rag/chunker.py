@@ -18,8 +18,10 @@ def make_doc_id(content_hash: str, *, user_id: str | None = None) -> str:
     return str(uuid.uuid5(_ID_NAMESPACE, f"doc:{content_hash}"))
 
 
-def make_chunk_id(doc_id: str, chunk_index: int) -> str:
-    """Derive a deterministic Milvus primary key for a chunk."""
+def make_chunk_id(doc_id: str, chunk_index: int, *, version_id: str | None = None) -> str:
+    """Derive a deterministic Milvus primary key for a chunk (version-scoped when set)."""
+    if version_id:
+        return str(uuid.uuid5(_ID_NAMESPACE, f"chunk:{doc_id}:{version_id}:{chunk_index}"))
     return str(uuid.uuid5(_ID_NAMESPACE, f"chunk:{doc_id}:{chunk_index}"))
 
 
@@ -27,6 +29,7 @@ def chunk_documents(
     docs: list[Document],
     *,
     doc_id: str,
+    version_id: str | None = None,
     user_id: str | None = None,
     content_hash: str,
     filename: str,
@@ -61,6 +64,7 @@ def chunk_documents(
         chunk_index = len(enriched)
         metadata = {
             "doc_id": doc_id,
+            "version_id": version_id,
             "user_id": user_id,
             "content_hash": content_hash,
             "filename": filename,
@@ -73,6 +77,6 @@ def chunk_documents(
             "ingested_at": timestamp,
         }
         enriched.append(Document(page_content=text, metadata=metadata))
-        chunk_ids.append(make_chunk_id(doc_id, chunk_index))
+        chunk_ids.append(make_chunk_id(doc_id, chunk_index, version_id=version_id))
 
     return enriched, chunk_ids

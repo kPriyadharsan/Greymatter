@@ -82,7 +82,7 @@ export function DashboardPage({ health, healthLoading, healthError }: DashboardP
             {!isAuthenticated ? "—" : loading ? "—" : error ? "—" : total}
           </p>
           <p className="mt-1 text-[11px] text-[var(--text-muted)]">
-            {isAuthenticated ? "Source: PostgreSQL metadata" : "Sign in to view your documents"}
+            {isAuthenticated ? "Source: PostgreSQL (My Library)" : "Sign in to view your library"}
           </p>
         </Card>
 
@@ -95,7 +95,7 @@ export function DashboardPage({ health, healthLoading, healthError }: DashboardP
             {healthLoading ? "—" : pointsCount != null ? pointsCount : "—"}
           </p>
           <p className="mt-1 text-[11px] text-[var(--text-muted)]">
-            Source: GET /health (Zilliz Cloud vectors)
+            Source: GET /health (shared collection total)
           </p>
         </Card>
 
@@ -158,13 +158,13 @@ export function DashboardPage({ health, healthLoading, healthError }: DashboardP
         ) : documents.length === 0 ? (
           <EmptyState
             icon={<FileText className="h-5 w-5" />}
-            title="No documents indexed yet"
-            description="Upload a PDF, TXT, or Markdown file to start building your knowledge base."
+            title="No documents in My Library yet"
+            description="Upload a PDF, TXT, or Markdown file to start building your private library."
             action={
               <Link to="/knowledge-base">
                 <Button variant="primary" size="sm">
                   <Upload className="h-3.5 w-3.5" />
-                  Go to Knowledge Base
+                  Go to My Library
                 </Button>
               </Link>
             }

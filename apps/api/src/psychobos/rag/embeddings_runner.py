@@ -7,6 +7,7 @@ it falls back to a process-local coordinator (NOT distributed across serverless 
 
 from __future__ import annotations
 
+import asyncio
 import inspect
 import logging
 import math
@@ -14,7 +15,7 @@ import random
 import re
 import threading
 import time
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 
 from langchain_core.embeddings import Embeddings
@@ -475,6 +476,171 @@ def embed_documents_batched(
     )
     logger.info(
         "Embedding complete: chunks=%d batches=%d sizes=%s est_tokens=%d "
+        "attempts=%d retries=%d dim=%d",
+        stats.chunk_count,
+        stats.batch_count,
+        stats.batch_sizes,
+        stats.estimated_tokens,
+        stats.total_attempts,
+        stats.retries,
+        stats.embedding_dim,
+    )
+    return all_vectors, stats
+
+
+async def embed_documents_batched_async(
+    embeddings: Embeddings,
+    texts: list[str],
+    *,
+    settings: Settings,
+    quota_coordinator: QuotaCoordinator | None = None,
+    allow_local_fallback: bool | None = None,
+    sleep_fn: Callable[[float], Awaitable[None]] = asyncio.sleep,
+) -> tuple[list[list[float]], EmbeddingBatchStats]:
+    """Async batched embedding runner using shared Neon ``reserve_async`` cleanly."""
+    if not texts:
+        return [], EmbeddingBatchStats(
+            chunk_count=0,
+            batch_count=0,
+            total_attempts=0,
+            retries=0,
+            estimated_tokens=0,
+            embedding_dim=settings.gemini_embedding_dim,
+            batch_sizes=[],
+        )
+
+    batches = split_token_aware_batches(
+        texts,
+        max_batch_size=settings.gemini_embedding_batch_size,
+        max_tokens_per_batch=settings.gemini_embedding_tokens_per_minute,
+    )
+    limits = embedding_quota_limits(settings)
+    max_retries = settings.gemini_embedding_max_retries
+    max_retry_seconds = float(settings.gemini_embedding_max_retry_seconds)
+    coordinator = quota_coordinator or QuotaCoordinator(
+        settings,
+        fallback=get_shared_local_quota(),
+    )
+    use_batch_size = _supports_batch_size_kwarg(embeddings)
+    min_interval = 60.0 / max(1, settings.gemini_embedding_requests_per_minute)
+    semaphore = asyncio.Semaphore(max(1, settings.gemini_embedding_max_concurrency))
+
+    all_vectors: list[list[float]] = []
+    batch_sizes: list[int] = []
+    total_attempts = 0
+    total_retries = 0
+    total_est_tokens = 0
+    last_request_ts = 0.0
+
+    for batch_idx, (batch, batch_tokens) in enumerate(batches, start=1):
+        batch_sizes.append(len(batch))
+        total_est_tokens += batch_tokens
+        attempt = 0
+        batch_retry_started_at = time.monotonic()
+
+        while True:
+            reservation = await coordinator.reserve_async(
+                limits,
+                requests=1,
+                estimated_tokens=batch_tokens or estimate_batch_tokens(batch),
+                allow_local_fallback=allow_local_fallback,
+            )
+            if not reservation.allowed:
+                if reservation.denied_code == "GEMINI_DAILY_QUOTA_LIMITED":
+                    raise quota_error_from_reservation(reservation, limits)
+
+                wait_s = float(reservation.retry_after_seconds or 1)
+                elapsed = time.monotonic() - batch_retry_started_at
+                if elapsed + wait_s > max_retry_seconds:
+                    raise quota_error_from_reservation(reservation, limits)
+                await sleep_fn(wait_s)
+                continue
+
+            attempt += 1
+            total_attempts += 1
+            async with semaphore:
+                now = time.monotonic()
+                wait_pace = min_interval - (now - last_request_ts)
+                if last_request_ts > 0 and wait_pace > 0:
+                    await sleep_fn(wait_pace)
+                last_request_ts = time.monotonic()
+                try:
+                    batch_vectors = await asyncio.to_thread(
+                        _call_embed_batch,
+                        embeddings,
+                        batch,
+                        use_batch_size=use_batch_size,
+                    )
+                except Exception as exc:
+                    classified = classify_embedding_error(exc)
+                    elapsed = time.monotonic() - batch_retry_started_at
+                    can_retry = (
+                        classified.retryable
+                        and classified.code != "GEMINI_DAILY_QUOTA_LIMITED"
+                        and attempt <= max_retries
+                        and elapsed < max_retry_seconds
+                    )
+                    if not can_retry:
+                        logger.warning(
+                            "Async embedding batch failed: batch=%d/%d batch_size=%d "
+                            "est_tokens=%d attempt=%d code=%s retryable=%s",
+                            batch_idx,
+                            len(batches),
+                            len(batch),
+                            batch_tokens,
+                            attempt,
+                            classified.code,
+                            classified.retryable,
+                        )
+                        raise classified from exc
+
+                    provider_delay = (
+                        classified.retry_after_seconds
+                        if isinstance(classified, EmbeddingRateLimitError)
+                        else None
+                    )
+                    base_delay = (
+                        float(provider_delay) if provider_delay else float(2 ** (attempt - 1))
+                    )
+                    jitter = random.uniform(0.0, 0.5)
+                    delay = min(base_delay + jitter, max(0.5, max_retry_seconds - elapsed))
+
+                    if provider_delay and provider_delay > (max_retry_seconds - elapsed):
+                        raise classified from exc
+
+                    total_retries += 1
+                    logger.info(
+                        "Retrying async embedding batch: batch=%d/%d attempt=%d/%d "
+                        "delay=%.1fs code=%s",
+                        batch_idx,
+                        len(batches),
+                        attempt,
+                        max_retries,
+                        delay,
+                        classified.code,
+                    )
+                    await sleep_fn(delay)
+                    continue
+
+            _validate_vectors(
+                batch_vectors,
+                expected_count=len(batch),
+                expected_dim=settings.gemini_embedding_dim,
+            )
+            all_vectors.extend(batch_vectors)
+            break
+
+    stats = EmbeddingBatchStats(
+        chunk_count=len(texts),
+        batch_count=len(batches),
+        total_attempts=total_attempts,
+        retries=total_retries,
+        estimated_tokens=total_est_tokens,
+        embedding_dim=settings.gemini_embedding_dim,
+        batch_sizes=batch_sizes,
+    )
+    logger.info(
+        "Async embedding complete: chunks=%d batches=%d sizes=%s est_tokens=%d "
         "attempts=%d retries=%d dim=%d",
         stats.chunk_count,
         stats.batch_count,

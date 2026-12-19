@@ -180,12 +180,12 @@ def test_api_upload_returns_429_and_allows_idempotent_retry(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     payload = b"Document that initially hits Gemini 429 quota exhaustion."
-    original_add = rag_service._store.add_documents
+    original_add = rag_service._store.aadd_documents
 
-    def fail_429(*_args: object, **_kwargs: object) -> list[str]:
+    async def fail_429(*_args: object, **_kwargs: object) -> list[str]:
         raise EmbeddingRateLimitError(retry_after_seconds=5)
 
-    monkeypatch.setattr(rag_service._store, "add_documents", fail_429)
+    monkeypatch.setattr(rag_service._store, "aadd_documents", fail_429)
 
     r1 = api_client.post(
         "/api/v1/documents",
@@ -204,7 +204,7 @@ def test_api_upload_returns_429_and_allows_idempotent_retry(
     assert listed["items"][0]["status"] == "failed"
 
     # Retry succeeds and reuses same doc_id (no duplicate document rows)
-    monkeypatch.setattr(rag_service._store, "add_documents", original_add)
+    monkeypatch.setattr(rag_service._store, "aadd_documents", original_add)
     r2 = api_client.post(
         "/api/v1/documents",
         files={"file": ("quota.txt", payload, "text/plain")},

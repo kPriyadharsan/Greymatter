@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 from collections.abc import AsyncIterator
 from typing import Any
@@ -24,7 +25,11 @@ from psychobos.api.schemas import (
 )
 from psychobos.db import DatabaseManager, classify_db_error
 from psychobos.db.models import UserRecord
-from psychobos.db.repositories import ConversationRepository, MessageRepository
+from psychobos.db.repositories import (
+    ConversationRepository,
+    DocumentRepository,
+    MessageRepository,
+)
 from psychobos.rag import DocumentNotFoundError, QueryFilters, RAGError, RAGService
 from psychobos.rag.quota import (
     QuotaCoordinator,
@@ -99,14 +104,27 @@ async def query_rag(
         except Exception as exc:
             raise classify_db_error(exc) from exc
 
+    # Authoritative active versions from Neon (NEVER fall back to user_id-only search).
     try:
-        result = rag.query(
+        async with db.session() as session:
+            retrieval_ctx = await DocumentRepository(session).get_active_retrieval_context(user.id)
+    except RAGError:
+        raise
+    except Exception as exc:
+        raise classify_db_error(exc) from exc
+
+    try:
+        result = await asyncio.to_thread(
+            rag.query,
             payload.question,
             user_id=str(user.id),
             top_k=payload.top_k,
             score_threshold=payload.score_threshold,
             filters=_to_domain_filters(payload),
             include_snippets=payload.include_snippets,
+            active_version_ids=retrieval_ctx.active_version_ids,
+            active_version_by_doc=retrieval_ctx.active_version_by_doc,
+            doc_metadata=retrieval_ctx.doc_metadata,
         )
     except Exception as exc:
         if conv_id is not None:
@@ -216,6 +234,15 @@ async def stream_query_rag(
         except Exception as exc:
             raise classify_db_error(exc) from exc
 
+    # Authoritative active versions from Neon (NEVER fall back to user_id-only search).
+    try:
+        async with db.session() as session:
+            retrieval_ctx = await DocumentRepository(session).get_active_retrieval_context(user.id)
+    except RAGError:
+        raise
+    except Exception as exc:
+        raise classify_db_error(exc) from exc
+
     async def event_stream() -> AsyncIterator[str]:
         accumulated: list[str] = []
         raw_sources: list[dict[str, Any]] = []
@@ -232,6 +259,9 @@ async def stream_query_rag(
                 score_threshold=payload.score_threshold,
                 filters=_to_domain_filters(payload),
                 include_snippets=payload.include_snippets,
+                active_version_ids=retrieval_ctx.active_version_ids,
+                active_version_by_doc=retrieval_ctx.active_version_by_doc,
+                doc_metadata=retrieval_ctx.doc_metadata,
             ):
                 if event_name == "sources" and isinstance(event_data, list):
                     raw_sources = event_data

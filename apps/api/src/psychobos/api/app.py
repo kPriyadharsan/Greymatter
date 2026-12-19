@@ -11,7 +11,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from psychobos import __version__
 from psychobos.api.errors import register_error_handlers
 from psychobos.api.logging_utils import install_access_log_redaction
-from psychobos.api.routes import auth, conversations, documents, health, query
+from psychobos.api.routes import auth, conversations, documents, health, query, storage
 from psychobos.auth import GoogleOAuthClient
 from psychobos.core.config import Settings, get_settings
 from psychobos.db import DatabaseManager
@@ -75,6 +75,7 @@ def create_app(
     app.include_router(health.router)
     app.include_router(auth.router)
     app.include_router(documents.router)
+    app.include_router(storage.router)
     app.include_router(conversations.router)
     app.include_router(query.router)
 

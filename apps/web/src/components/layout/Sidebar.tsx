@@ -22,7 +22,7 @@ interface SidebarProps {
 
 const navItems = [
   { to: "/", label: "Dashboard", icon: LayoutDashboard, end: true },
-  { to: "/knowledge-base", label: "Knowledge Base", icon: BookOpen, end: false },
+  { to: "/knowledge-base", label: "My Library", icon: BookOpen, end: false },
   { to: "/assistant", label: "AI Assistant", icon: MessageSquareText, end: false },
   { to: "/settings", label: "Settings", icon: Settings, end: false },
 ] as const;

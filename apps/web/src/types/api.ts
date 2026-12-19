@@ -46,8 +46,31 @@ export interface HealthResponse {
   models: ModelsHealth;
 }
 
+export type DocumentCategory =
+  | "Book"
+  | "Research Paper"
+  | "Notes"
+  | "Documentation"
+  | "Other";
+
+export const DOCUMENT_CATEGORIES: readonly DocumentCategory[] = [
+  "Book",
+  "Research Paper",
+  "Notes",
+  "Documentation",
+  "Other",
+] as const;
+
+export type LibrarySort = "recent_updated" | "recent_added" | "title";
+
 export interface DocumentSummary {
   doc_id: string;
+  title: string;
+  author: string | null;
+  subtitle: string | null;
+  category: DocumentCategory | string;
+  publication_year: number | null;
+  description: string | null;
   filename: string;
   file_type: string;
   content_hash: string;
@@ -56,14 +79,23 @@ export interface DocumentSummary {
   page_count: number | null;
   tags: string[];
   ingested_at: string;
+  created_at?: string | null;
+  updated_at?: string | null;
   status?: string;
   file_size_bytes?: number | null;
   active_version_id?: string | null;
+  active_version_number?: number | null;
+  version_count?: number;
   last_error?: string | null;
 }
 
 export interface DocumentUploadResponse {
   doc_id: string;
+  version_id?: string | null;
+  version_number?: number | null;
+  title?: string;
+  author?: string | null;
+  category?: string;
   filename: string;
   file_type: string;
   content_hash: string;
@@ -72,6 +104,55 @@ export interface DocumentUploadResponse {
   tags: string[];
   status: "indexed" | "skipped";
   ingested_at: string;
+}
+
+export interface DocumentMetadataUpdate {
+  title?: string;
+  author?: string | null;
+  subtitle?: string | null;
+  category?: DocumentCategory;
+  publication_year?: number | null;
+  description?: string | null;
+  tags?: string[];
+}
+
+export interface DocumentVersionSummary {
+  id: string;
+  doc_id: string;
+  version_number: number;
+  filename: string;
+  content_hash: string;
+  file_size_bytes: number;
+  page_count: number | null;
+  chunk_count: number;
+  embedding_model: string | null;
+  chunking_config: Record<string, unknown>;
+  text_bytes: number;
+  embedding_bytes: number;
+  status: string;
+  is_active: boolean;
+  created_at: string;
+  completed_at: string | null;
+  last_error: string | null;
+}
+
+export interface DocumentVersionListResponse {
+  doc_id: string;
+  items: DocumentVersionSummary[];
+}
+
+export interface StorageSummary {
+  documents_count: number;
+  active_versions_count: number;
+  previous_versions_count: number;
+  failed_versions_count: number;
+  active_chunks_count: number;
+  estimated_text_bytes: number;
+  estimated_embedding_bytes: number;
+  estimated_total_bytes: number;
+  embedding_dim: number;
+  bytes_per_float: number;
+  is_estimate: boolean;
 }
 
 export interface DocumentListResponse {
@@ -106,6 +187,9 @@ export interface SourceCitation {
   index: number;
   source_id?: string;
   doc_id: string;
+  version_id?: string | null;
+  title?: string | null;
+  author?: string | null;
   filename: string;
   page: number | null;
   chunk_index: number;

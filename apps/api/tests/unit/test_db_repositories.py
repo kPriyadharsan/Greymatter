@@ -58,7 +58,7 @@ async def test_document_repository_lifecycle_and_backfill(test_db: DatabaseManag
             tags=["finance"],
             page_count=3,
         )
-        assert doc.status == "pending"
+        assert doc.status == "processing"
         assert v1.version_number == 1
 
         indexed = await repo.mark_indexed(

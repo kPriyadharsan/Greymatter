@@ -13,13 +13,17 @@ import type {
   DeleteConversationResponse,
   DeleteDocumentResponse,
   DocumentListResponse,
+  DocumentMetadataUpdate,
   DocumentSummary,
   DocumentUploadResponse,
+  DocumentVersionListResponse,
   HealthResponse,
+  LibrarySort,
   LogoutResponse,
   QueryRequest,
   QueryResponse,
   SourceCitation,
+  StorageSummary,
   StreamDonePayload,
   StreamErrorPayload,
 } from "@/types/api";
@@ -186,12 +190,20 @@ export async function listDocuments(params?: {
   limit?: number;
   offset?: number;
   tag?: string;
+  search?: string;
+  category?: string;
+  sort?: LibrarySort;
   signal?: AbortSignal;
 }): Promise<DocumentListResponse> {
   const qs = new URLSearchParams();
   if (params?.limit != null) qs.set("limit", String(params.limit));
   if (params?.offset != null) qs.set("offset", String(params.offset));
   if (params?.tag?.trim()) qs.set("tag", params.tag.trim());
+  if (params?.search?.trim()) qs.set("search", params.search.trim());
+  if (params?.category?.trim() && params.category !== "All") {
+    qs.set("category", params.category.trim());
+  }
+  if (params?.sort) qs.set("sort", params.sort);
   const suffix = qs.toString() ? `?${qs.toString()}` : "";
   return requestJson<DocumentListResponse>(`/api/v1/documents${suffix}`, {
     signal: params?.signal,
@@ -201,6 +213,34 @@ export async function listDocuments(params?: {
 /** GET /api/v1/documents/{doc_id} */
 export async function getDocument(docId: string): Promise<DocumentSummary> {
   return requestJson<DocumentSummary>(`/api/v1/documents/${encodeURIComponent(docId)}`);
+}
+
+/** PATCH /api/v1/documents/{doc_id} */
+export async function updateDocumentMetadata(
+  docId: string,
+  payload: DocumentMetadataUpdate,
+): Promise<DocumentSummary> {
+  return requestJson<DocumentSummary>(`/api/v1/documents/${encodeURIComponent(docId)}`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+}
+
+/** GET /api/v1/documents/{doc_id}/versions */
+export async function listDocumentVersions(
+  docId: string,
+  signal?: AbortSignal,
+): Promise<DocumentVersionListResponse> {
+  return requestJson<DocumentVersionListResponse>(
+    `/api/v1/documents/${encodeURIComponent(docId)}/versions`,
+    { signal },
+  );
+}
+
+/** GET /api/v1/storage/summary */
+export async function fetchStorageSummary(signal?: AbortSignal): Promise<StorageSummary> {
+  return requestJson<StorageSummary>("/api/v1/storage/summary", { signal });
 }
 
 /** DELETE /api/v1/documents/{doc_id} */
@@ -256,19 +296,26 @@ export async function deleteConversation(
   );
 }
 
-/**
- * POST /api/v1/documents (multipart/form-data)
- * Uses XMLHttpRequest to expose real byte-level upload progress.
- */
-export function uploadDocument(options: {
+export interface UploadMetadataOptions {
   file: File;
+  title?: string;
+  author?: string;
+  subtitle?: string;
+  category?: string;
+  publicationYear?: string;
+  description?: string;
   tags?: string[];
   overwrite?: boolean;
   onProgress?: (percent: number) => void;
-}): Promise<DocumentUploadResponse> {
+}
+
+function sendMultipartUpload(
+  endpoint: string,
+  options: UploadMetadataOptions,
+): Promise<DocumentUploadResponse> {
   return new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest();
-    xhr.open("POST", apiUrl("/api/v1/documents"), true);
+    xhr.open("POST", apiUrl(endpoint), true);
     xhr.withCredentials = true;
     xhr.setRequestHeader("Accept", "application/json");
     const csrf = readCsrfToken();
@@ -306,7 +353,15 @@ export function uploadDocument(options: {
 
     const formData = new FormData();
     formData.append("file", options.file);
-    if (options.tags && options.tags.length > 0) {
+    if (options.title !== undefined) formData.append("title", options.title);
+    if (options.author !== undefined) formData.append("author", options.author);
+    if (options.subtitle !== undefined) formData.append("subtitle", options.subtitle);
+    if (options.category !== undefined) formData.append("category", options.category);
+    if (options.publicationYear !== undefined) {
+      formData.append("publication_year", options.publicationYear);
+    }
+    if (options.description !== undefined) formData.append("description", options.description);
+    if (options.tags !== undefined) {
       formData.append("tags", JSON.stringify(options.tags));
     }
     if (options.overwrite) {
@@ -315,6 +370,28 @@ export function uploadDocument(options: {
 
     xhr.send(formData);
   });
+}
+
+/**
+ * POST /api/v1/documents (multipart/form-data)
+ * Creates a new private library document.
+ */
+export function uploadDocument(options: UploadMetadataOptions): Promise<DocumentUploadResponse> {
+  return sendMultipartUpload("/api/v1/documents", options);
+}
+
+/**
+ * POST /api/v1/documents/{doc_id}/versions (multipart/form-data)
+ * Uploads a replacement file version for an existing owned document.
+ */
+export function uploadDocumentVersion(
+  docId: string,
+  options: UploadMetadataOptions,
+): Promise<DocumentUploadResponse> {
+  return sendMultipartUpload(
+    `/api/v1/documents/${encodeURIComponent(docId)}/versions`,
+    options,
+  );
 }
 
 /** POST /api/v1/query */

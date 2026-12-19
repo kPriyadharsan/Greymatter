@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import contextlib
 import json
 from collections.abc import Callable
@@ -13,15 +14,21 @@ from langchain_core.embeddings import Embeddings
 from pymilvus import DataType, MilvusClient
 
 from psychobos.core.config import Settings, is_configured_value
-from psychobos.rag.embeddings_runner import embed_documents_batched
+from psychobos.rag.embeddings_runner import (
+    embed_documents_batched,
+    embed_documents_batched_async,
+)
 from psychobos.rag.exceptions import ConfigurationError, VectorStoreError
 from psychobos.rag.models import DocumentListResult, DocumentSummary, QueryFilters
 from psychobos.rag.quota import QuotaCoordinator
+
+_VERSION_FILTER_BATCH_SIZE = 100
 
 _OUTPUT_FIELDS = [
     "id",
     "text",
     "doc_id",
+    "version_id",
     "user_id",
     "filename",
     "file_type",
@@ -51,15 +58,29 @@ def _doc_id_expr(doc_id: str, *, user_id: str | None = None) -> str:
     return base
 
 
+def _doc_version_expr(doc_id: str, version_id: str, *, user_id: str | None = None) -> str:
+    base = (
+        f'doc_id == "{_escape_milvus_str(doc_id)}" and '
+        f'version_id == "{_escape_milvus_str(version_id)}"'
+    )
+    if user_id:
+        return f"{_user_id_expr(user_id)} and {base}"
+    return base
+
+
 def build_milvus_filter(
     filters: QueryFilters | None = None,
     *,
     user_id: str | None = None,
+    version_ids: list[str] | None = None,
 ) -> str | None:
-    """Convert owner ``user_id`` + domain QueryFilters into a Milvus boolean filter."""
+    """Convert owner ``user_id``, active ``version_ids``, and QueryFilters into Milvus expr."""
     clauses: list[str] = []
     if user_id:
         clauses.append(_user_id_expr(user_id))
+    if version_ids is not None:
+        quoted_vers = ", ".join(f'"{_escape_milvus_str(v)}"' for v in version_ids)
+        clauses.append(f"version_id in [{quoted_vers}]")
     if filters and filters.doc_ids:
         quoted = ", ".join(f'"{_escape_milvus_str(d)}"' for d in filters.doc_ids)
         clauses.append(f"doc_id in [{quoted}]")
@@ -187,6 +208,12 @@ class MilvusStore:
                     max_length=128,
                 )
                 schema.add_field(
+                    field_name="version_id",
+                    datatype=DataType.VARCHAR,
+                    max_length=64,
+                    nullable=True,
+                )
+                schema.add_field(
                     field_name="user_id",
                     datatype=DataType.VARCHAR,
                     max_length=128,
@@ -250,29 +277,62 @@ class MilvusStore:
                             "Do not modify the existing collection in place; create a new "
                             "collection or update GEMINI_EMBEDDING_DIM."
                         )
-            # Non-destructive schema upgrade if an older collection lacks nullable user_id.
-            if "user_id" not in field_names:
-                if not hasattr(client, "add_collection_field"):
-                    raise VectorStoreError(
-                        f"Collection '{self.collection_name}' lacks required 'user_id' field and "
-                        "this client cannot add it non-destructively."
+            # Non-destructive schema upgrades if an older collection lacks nullable columns.
+            for col_name, max_len in (("user_id", 128), ("version_id", 64)):
+                if col_name not in field_names:
+                    if not hasattr(client, "add_collection_field"):
+                        raise VectorStoreError(
+                            f"Collection '{self.collection_name}' lacks required '{col_name}' "
+                            "field and this client cannot add it non-destructively."
+                        )
+                    client.add_collection_field(
+                        collection_name=self.collection_name,
+                        field_name=col_name,
+                        data_type=DataType.VARCHAR,
+                        max_length=max_len,
+                        nullable=True,
                     )
-                field_schema = client.create_field_schema(
-                    field_name="user_id",
-                    datatype=DataType.VARCHAR,
-                    max_length=128,
-                    nullable=True,
-                )
-                client.add_collection_field(
-                    collection_name=self.collection_name,
-                    field_schema=field_schema,
-                )
         except (VectorStoreError, ConfigurationError):
             raise
         except Exception as exc:
             raise VectorStoreError(
                 f"Failed to verify Milvus collection '{self.collection_name}': {exc}"
             ) from exc
+
+    def _build_rows(
+        self,
+        docs: list[Document],
+        ids: list[str],
+        vectors: list[list[float]],
+    ) -> list[dict[str, Any]]:
+        rows: list[dict[str, Any]] = []
+        for point_id, doc, vector in zip(ids, docs, vectors, strict=True):
+            if len(doc.page_content.encode("utf-8")) > 65535:
+                raise VectorStoreError(
+                    "Chunk text exceeds Milvus VARCHAR max length of 65,535 bytes. "
+                    "Reduce CHUNK_SIZE in configuration."
+                )
+            meta = doc.metadata or {}
+            rows.append(
+                {
+                    "id": point_id,
+                    "vector": vector,
+                    "text": doc.page_content,
+                    "doc_id": str(meta.get("doc_id", "")),
+                    "version_id": str(meta["version_id"]) if meta.get("version_id") else None,
+                    "user_id": str(meta["user_id"]) if meta.get("user_id") else None,
+                    "filename": str(meta.get("filename", "unknown")),
+                    "file_type": str(meta.get("file_type", "unknown")),
+                    "content_hash": str(meta.get("content_hash", "")),
+                    "source": str(meta.get("source", "")),
+                    "chunk_index": int(meta.get("chunk_index", 0)),
+                    "page": meta.get("page"),
+                    "page_count": meta.get("page_count"),
+                    "tags": list(meta.get("tags") or []),
+                    "ingested_at": str(meta.get("ingested_at") or datetime.now(UTC).isoformat()),
+                }
+            )
+        return rows
 
     def add_documents(self, docs: list[Document], ids: list[str]) -> list[str]:
         """Embed chunks in paced, retry-aware batches and validate before upserting."""
@@ -290,35 +350,43 @@ class MilvusStore:
             quota_coordinator=self._quota_coordinator,
         )
 
-        rows: list[dict[str, Any]] = []
-        for point_id, doc, vector in zip(ids, docs, vectors, strict=True):
-            if len(doc.page_content.encode("utf-8")) > 65535:
-                raise VectorStoreError(
-                    "Chunk text exceeds Milvus VARCHAR max length of 65,535 bytes. "
-                    "Reduce CHUNK_SIZE in configuration."
-                )
-            meta = doc.metadata or {}
-            rows.append(
-                {
-                    "id": point_id,
-                    "vector": vector,
-                    "text": doc.page_content,
-                    "doc_id": str(meta.get("doc_id", "")),
-                    "user_id": str(meta["user_id"]) if meta.get("user_id") else None,
-                    "filename": str(meta.get("filename", "unknown")),
-                    "file_type": str(meta.get("file_type", "unknown")),
-                    "content_hash": str(meta.get("content_hash", "")),
-                    "source": str(meta.get("source", "")),
-                    "chunk_index": int(meta.get("chunk_index", 0)),
-                    "page": meta.get("page"),
-                    "page_count": meta.get("page_count"),
-                    "tags": list(meta.get("tags") or []),
-                    "ingested_at": str(meta.get("ingested_at") or datetime.now(UTC).isoformat()),
-                }
-            )
-
+        rows = self._build_rows(docs, ids, vectors)
         try:
             client.upsert(collection_name=self.collection_name, data=rows)
+            return ids
+        except Exception as exc:
+            raise VectorStoreError(f"Failed to upsert chunks into Milvus: {exc}") from exc
+
+    async def aadd_documents(
+        self,
+        docs: list[Document],
+        ids: list[str],
+        *,
+        allow_local_fallback: bool | None = None,
+    ) -> list[str]:
+        """Async embed + upsert using shared Neon ``reserve_async`` without event-loop blocks."""
+        if not docs:
+            return []
+        await asyncio.to_thread(self.ensure_collection)
+        client = self._get_client()
+        embeddings = self._get_embeddings()
+
+        texts = [doc.page_content for doc in docs]
+        vectors, _stats = await embed_documents_batched_async(
+            embeddings,
+            texts,
+            settings=self._settings,
+            quota_coordinator=self._quota_coordinator,
+            allow_local_fallback=allow_local_fallback,
+        )
+
+        rows = self._build_rows(docs, ids, vectors)
+        try:
+            await asyncio.to_thread(
+                client.upsert,
+                collection_name=self.collection_name,
+                data=rows,
+            )
             return ids
         except Exception as exc:
             raise VectorStoreError(f"Failed to upsert chunks into Milvus: {exc}") from exc
@@ -331,59 +399,89 @@ class MilvusStore:
         k: int,
         score_threshold: float | None = None,
         filters: QueryFilters | None = None,
+        active_version_ids: list[str] | None = None,
     ) -> list[tuple[Document, float]]:
-        """Run COSINE similarity search strictly scoped to ``user_id``."""
-        if not user_id or not user_id.strip():
+        """Run COSINE similarity search strictly scoped to ``user_id`` and active versions."""
+        uid = user_id.strip() if user_id else ""
+        if not uid:
             raise VectorStoreError(
                 "Refusing to run vector search without a verified owner user_id."
             )
+
+        # Fail closed: if active versions were queried from Neon and are empty, never search!
+        allowed_versions: set[str] | None = None
+        version_batches: list[list[str] | None]
+        if active_version_ids is not None:
+            cleaned_versions = list(
+                dict.fromkeys(v.strip() for v in active_version_ids if v.strip())
+            )
+            if not cleaned_versions:
+                return []
+            allowed_versions = set(cleaned_versions)
+            version_batches = [
+                cleaned_versions[i : i + _VERSION_FILTER_BATCH_SIZE]
+                for i in range(0, len(cleaned_versions), _VERSION_FILTER_BATCH_SIZE)
+            ]
+        else:
+            version_batches = [None]
 
         self.ensure_collection()
         client = self._get_client()
         embeddings = self._get_embeddings()
 
         query_vec = embeddings.embed_query(query)
-        expr = build_milvus_filter(filters, user_id=user_id.strip())
-        assert expr is not None
+        results: list[tuple[Document, float]] = []
+        seen_ids: set[str] = set()
 
         try:
-            kwargs: dict[str, Any] = {
-                "collection_name": self.collection_name,
-                "data": [query_vec],
-                "limit": k,
-                "output_fields": _OUTPUT_FIELDS,
-                "filter": expr,
-            }
-            raw_results = client.search(**kwargs)
+            for batch in version_batches:
+                expr = build_milvus_filter(filters, user_id=uid, version_ids=batch)
+                assert expr is not None
+                raw_results = client.search(
+                    collection_name=self.collection_name,
+                    data=[query_vec],
+                    limit=k,
+                    output_fields=_OUTPUT_FIELDS,
+                    filter=expr,
+                )
+                hits = raw_results[0] if raw_results else []
+                for hit in hits:
+                    hit_id = str(hit.get("id", ""))
+                    if hit_id and hit_id in seen_ids:
+                        continue
+                    score = float(hit.get("distance", 0.0))
+                    if score_threshold is not None and score < score_threshold:
+                        continue
+                    entity = hit.get("entity") or {}
+                    # Defense-in-depth: never return unowned or inactive-version chunks.
+                    if entity.get("user_id") != uid:
+                        continue
+                    entity_version = entity.get("version_id")
+                    if allowed_versions is not None and entity_version not in allowed_versions:
+                        continue
+                    if hit_id:
+                        seen_ids.add(hit_id)
+                    metadata = {
+                        "doc_id": entity.get("doc_id", ""),
+                        "version_id": entity_version,
+                        "user_id": entity.get("user_id"),
+                        "filename": entity.get("filename", "unknown"),
+                        "file_type": entity.get("file_type", "unknown"),
+                        "content_hash": entity.get("content_hash", ""),
+                        "source": entity.get("source", ""),
+                        "chunk_index": entity.get("chunk_index", 0),
+                        "page": entity.get("page"),
+                        "page_count": entity.get("page_count"),
+                        "tags": list(entity.get("tags") or []),
+                        "ingested_at": entity.get("ingested_at"),
+                    }
+                    doc = Document(page_content=str(entity.get("text", "")), metadata=metadata)
+                    results.append((doc, score))
         except Exception as exc:
             raise VectorStoreError(f"Milvus similarity search failed: {exc}") from exc
 
-        hits = raw_results[0] if raw_results else []
-        results: list[tuple[Document, float]] = []
-        for hit in hits:
-            score = float(hit.get("distance", 0.0))
-            if score_threshold is not None and score < score_threshold:
-                continue
-            entity = hit.get("entity") or {}
-            # Defense-in-depth check: never return a chunk belonging to another user or NULL.
-            if entity.get("user_id") != user_id.strip():
-                continue
-            metadata = {
-                "doc_id": entity.get("doc_id", ""),
-                "user_id": entity.get("user_id"),
-                "filename": entity.get("filename", "unknown"),
-                "file_type": entity.get("file_type", "unknown"),
-                "content_hash": entity.get("content_hash", ""),
-                "source": entity.get("source", ""),
-                "chunk_index": entity.get("chunk_index", 0),
-                "page": entity.get("page"),
-                "page_count": entity.get("page_count"),
-                "tags": list(entity.get("tags") or []),
-                "ingested_at": entity.get("ingested_at"),
-            }
-            doc = Document(page_content=str(entity.get("text", "")), metadata=metadata)
-            results.append((doc, score))
-        return results
+        results.sort(key=lambda item: item[1], reverse=True)
+        return results[:k]
 
     def count_points(self) -> int:
         """Return total number of stored chunks in the collection."""
@@ -506,6 +604,34 @@ class MilvusStore:
         except Exception as exc:
             raise VectorStoreError(
                 f"Failed to delete stale chunks for document '{doc_id}' in Milvus: {exc}"
+            ) from exc
+
+    def delete_version_vectors(
+        self,
+        doc_id: str,
+        version_id: str,
+        *,
+        user_id: str | None = None,
+    ) -> int:
+        """Delete only the vectors belonging to a specific ``version_id`` of ``doc_id``."""
+        client = self._get_client()
+        flt = _doc_version_expr(doc_id, version_id, user_id=user_id)
+        try:
+            if not client.has_collection(collection_name=self.collection_name):
+                return 0
+            rows = client.query(
+                collection_name=self.collection_name,
+                filter=flt,
+                output_fields=["id"],
+                limit=16384,
+            )
+            if not rows:
+                return 0
+            client.delete(collection_name=self.collection_name, filter=flt)
+            return len(rows)
+        except Exception as exc:
+            raise VectorStoreError(
+                f"Failed to delete version '{version_id}' vectors for '{doc_id}': {exc}"
             ) from exc
 
     def delete_document(self, doc_id: str, *, user_id: str | None = None) -> int:
