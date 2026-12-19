@@ -520,8 +520,8 @@ class RAGService:
             latency_ms = int((time.perf_counter() - start) * 1000)
             return QueryResult(
                 answer=(
-                    "I could not find any relevant information in the indexed documents "
-                    "to answer this question."
+                    "I couldn't find enough information about this in the uploaded document "
+                    "to give you a reliable answer."
                 ),
                 sources=[],
                 cited_indices=[],
@@ -600,8 +600,8 @@ class RAGService:
                 "token",
                 {
                     "text": (
-                        "I could not find any relevant information in the indexed documents "
-                        "to answer this question."
+                        "I couldn't find enough information about this in the uploaded document "
+                        "to give you a reliable answer."
                     )
                 },
             )
