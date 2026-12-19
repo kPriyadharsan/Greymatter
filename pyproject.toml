@@ -1,0 +1,51 @@
+[project]
+name = "psychobos"
+version = "0.1.0"
+description = "Layered RAG service built with FastAPI, LangChain, Qdrant, and Gemini."
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+    "fastapi>=0.115.0",
+    "uvicorn[standard]>=0.34.0",
+    "python-multipart>=0.0.20",
+    "pydantic-settings>=2.7.0",
+    "langchain-core>=0.3.0",
+    "langchain-text-splitters>=0.3.0",
+    "langchain-qdrant>=0.2.0",
+    "langchain-google-genai>=2.0.0",
+    "qdrant-client>=1.13.0",
+    "pypdf>=5.1.0",
+    "typer>=0.15.0",
+]
+
+[project.scripts]
+psychobos = "psychobos.cli.main:app"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/psychobos"]
+
+[dependency-groups]
+dev = [
+    "pytest>=8.3.0",
+    "pytest-asyncio>=0.25.0",
+    "httpx>=0.28.0",
+    "ruff>=0.9.0",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+
+[tool.ruff]
+target-version = "py311"
+line-length = 100
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM"]
+ignore = ["B008"]  # FastAPI Depends() / File() / Form() in defaults

@@ -1,0 +1,58 @@
+"""Domain exceptions for the RAG package (mapped to HTTP errors in the API layer)."""
+
+from __future__ import annotations
+
+from typing import Any
+
+
+class RAGError(Exception):
+    """Base error for all RAG package failures."""
+
+    code: str = "RAG_ERROR"
+
+    def __init__(self, message: str, *, details: dict[str, Any] | None = None) -> None:
+        super().__init__(message)
+        self.message = message
+        self.details = details or {}
+
+
+class ConfigurationError(RAGError):
+    """Raised when required runtime configuration (e.g., API key, model ID) is missing."""
+
+    code = "CONFIGURATION_ERROR"
+
+
+class UnsupportedFileTypeError(RAGError):
+    """Raised when attempting to ingest a file with an unsupported extension."""
+
+    code = "UNSUPPORTED_FILE_TYPE"
+
+
+class FileTooLargeError(RAGError):
+    """Raised when an uploaded file exceeds the configured maximum size."""
+
+    code = "FILE_TOO_LARGE"
+
+
+class IngestionError(RAGError):
+    """Raised when a document cannot be parsed, decoded, or yields no extractable text."""
+
+    code = "INGESTION_ERROR"
+
+
+class DocumentNotFoundError(RAGError):
+    """Raised when a requested document ID does not exist in the vector store."""
+
+    code = "DOCUMENT_NOT_FOUND"
+
+
+class VectorStoreError(RAGError):
+    """Raised on Qdrant initialization, query, or mutation failures."""
+
+    code = "VECTOR_STORE_ERROR"
+
+
+class GenerationError(RAGError):
+    """Raised when the LLM fails to generate or stream an answer."""
+
+    code = "GENERATION_ERROR"

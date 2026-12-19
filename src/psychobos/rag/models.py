@@ -1,0 +1,104 @@
+"""Pure domain models for the RAG package (independent of FastAPI and LangChain types)."""
+
+from __future__ import annotations
+
+from datetime import datetime
+from typing import Literal
+
+from pydantic import BaseModel, Field
+
+SUPPORTED_EXTENSIONS: frozenset[str] = frozenset({".pdf", ".txt", ".md"})
+
+
+class DocumentSummary(BaseModel):
+    """Metadata summary for an indexed document."""
+
+    doc_id: str
+    filename: str
+    file_type: str
+    content_hash: str
+    source: str
+    chunk_count: int
+    page_count: int | None = None
+    tags: list[str] = Field(default_factory=list)
+    ingested_at: datetime
+
+
+class DocumentListResult(BaseModel):
+    """Paginated list of indexed documents."""
+
+    items: list[DocumentSummary]
+    total: int
+    limit: int
+    offset: int
+
+
+class IngestionResult(BaseModel):
+    """Outcome of ingesting a single document."""
+
+    doc_id: str
+    filename: str
+    file_type: str
+    content_hash: str
+    chunk_count: int
+    page_count: int | None = None
+    tags: list[str] = Field(default_factory=list)
+    status: Literal["indexed", "skipped"]
+    ingested_at: datetime
+
+
+class DeleteDocumentResult(BaseModel):
+    """Outcome of deleting a document and its vectors."""
+
+    doc_id: str
+    deleted_chunks: int
+
+
+class QueryFilters(BaseModel):
+    """Optional metadata filters applied during vector retrieval."""
+
+    doc_ids: list[str] | None = None
+    tags: list[str] | None = None
+
+
+class SourceCitation(BaseModel):
+    """A single retrieved chunk cited by an answer."""
+
+    index: int
+    doc_id: str
+    filename: str
+    page: int | None = None
+    chunk_index: int
+    score: float
+    snippet: str | None = None
+
+
+class TokenUsage(BaseModel):
+    """Token counts returned by the chat model when available."""
+
+    input_tokens: int | None = None
+    output_tokens: int | None = None
+
+
+class QueryResult(BaseModel):
+    """Complete result for a non-streaming RAG query."""
+
+    answer: str
+    sources: list[SourceCitation]
+    model: str
+    usage: TokenUsage = Field(default_factory=TokenUsage)
+    latency_ms: int
+
+
+class HealthStatus(BaseModel):
+    """Vector store and model configuration status."""
+
+    status: Literal["ok", "degraded"]
+    qdrant_mode: str
+    collection: str
+    qdrant_ready: bool
+    points_count: int | None = None
+    chat_model: str
+    embedding_model: str
+    embedding_dim: int
+    detail: str | None = None
