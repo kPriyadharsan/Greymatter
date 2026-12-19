@@ -15,6 +15,8 @@ anyio==4.16.0
     #   langsmith
     #   starlette
     #   watchfiles
+cachetools==8.0.5
+    # via pymilvus
 certifi==2026.11.20
     # via
     #   httpcore
@@ -35,6 +37,8 @@ distro==1.9.0
     # via
     #   google-genai
     #   langsmith
+dnspython==2.9.2
+    # via pymilvus
 fastapi==0.168.3
     # via psychobos
 filetype==1.2.0
@@ -44,7 +48,9 @@ google-auth==2.63.7
 google-genai==3.12.0
     # via langchain-google-genai
 grpcio==1.86.1
-    # via qdrant-client
+    # via
+    #   pymilvus
+    #   qdrant-client
 h11==0.16.0
     # via
     #   httpcore
@@ -107,17 +113,23 @@ mdurl==0.1.2
 meteorjson==3.13.0 ; platform_python_implementation != 'PyPy'
     # via langsmith
 numpy==2.5.5
-    # via qdrant-client
+    # via
+    #   pandas
+    #   qdrant-client
 opentelemetry-api==1.46.2
     # via fastapi
 packaging==26.4
     # via
     #   langchain-core
     #   langsmith
+pandas==3.1.2
+    # via pymilvus
 portalocker==3.2.0
     # via qdrant-client
 protobuf==7.37.1
-    # via qdrant-client
+    # via
+    #   pymilvus
+    #   qdrant-client
 pyasn1==0.6.5
     # via pyasn1-modules
 pyasn1-modules==0.4.2
@@ -141,11 +153,16 @@ pydantic-settings==2.16.4
     # via psychobos
 pygments==2.21.0
     # via rich
+pymilvus==3.0.5
+    # via psychobos
 pypdf==7.4.1
     # via psychobos
+python-dateutil==4.0.0
+    # via pandas
 python-dotenv==1.2.4
     # via
     #   pydantic-settings
+    #   pymilvus
     #   uvicorn
 python-multipart==0.0.37
     # via psychobos
@@ -164,6 +181,7 @@ requests==2.34.2
     #   google-auth
     #   google-genai
     #   langsmith
+    #   pymilvus
     #   requests-toolbelt
 requests-toolbelt==1.0.0
     # via langsmith
@@ -208,6 +226,10 @@ typing-inspection==0.4.5
     #   fastapi
     #   pydantic
     #   pydantic-settings
+tzdata==2026.6
+    # via
+    #   pandas
+    #   python-dateutil
 urllib3==2.8.1
     # via
     #   qdrant-client

@@ -9,6 +9,17 @@ from pydantic import Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 QdrantMode = Literal["memory", "local", "server"]
+VectorStoreProvider = Literal["qdrant", "milvus"]
+
+_PLACEHOLDER_MARKERS = ("your_", "paste_", "placeholder")
+
+
+def is_configured_value(value: str | None) -> bool:
+    """Return True when a config value is non-empty and not an example placeholder."""
+    if not value or not value.strip():
+        return False
+    lower = value.strip().lower()
+    return not any(marker in lower for marker in _PLACEHOLDER_MARKERS)
 
 
 class Settings(BaseSettings):
@@ -21,7 +32,16 @@ class Settings(BaseSettings):
         case_sensitive=False,
     )
 
-    # Qdrant
+    # Vector store selection (defaults to qdrant for backward compatibility)
+    vector_store_provider: VectorStoreProvider = "qdrant"
+
+    # Zilliz Cloud / Milvus (used when VECTOR_STORE_PROVIDER=milvus)
+    zilliz_cluster_name: str | None = None
+    zilliz_cloud_uri: str | None = None
+    zilliz_cloud_token: str | None = None
+    milvus_collection_name: str = "psychobos_documents"
+
+    # Qdrant (used when VECTOR_STORE_PROVIDER=qdrant)
     qdrant_mode: QdrantMode = "local"
     qdrant_path: str = "./data/qdrant"
     qdrant_url: str = "http://localhost:6333"
@@ -46,7 +66,15 @@ class Settings(BaseSettings):
         default_factory=lambda: ["http://localhost:5173", "http://127.0.0.1:5173"]
     )
 
-    @field_validator("qdrant_api_key", "google_api_key", "default_score_threshold", mode="before")
+    @field_validator(
+        "qdrant_api_key",
+        "google_api_key",
+        "zilliz_cluster_name",
+        "zilliz_cloud_uri",
+        "zilliz_cloud_token",
+        "default_score_threshold",
+        mode="before",
+    )
     @classmethod
     def _empty_str_to_none(cls, value: object) -> object:
         if isinstance(value, str) and not value.strip():
@@ -65,6 +93,18 @@ class Settings(BaseSettings):
     @property
     def max_upload_bytes(self) -> int:
         return self.max_upload_mb * 1024 * 1024
+
+    @property
+    def active_collection(self) -> str:
+        if self.vector_store_provider == "milvus":
+            return self.milvus_collection_name
+        return self.qdrant_collection
+
+    @property
+    def gemini_configured(self) -> bool:
+        return is_configured_value(self.google_api_key) and is_configured_value(
+            self.gemini_chat_model
+        )
 
 
 @lru_cache(maxsize=1)

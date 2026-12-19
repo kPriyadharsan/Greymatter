@@ -100,9 +100,10 @@ class QueryResult(BaseModel):
 
 
 class HealthStatus(BaseModel):
-    """Vector store and model configuration status."""
+    """Vector store and model configuration status (never includes secrets)."""
 
     status: Literal["ok", "degraded"]
+    vector_store_provider: str = "qdrant"
     qdrant_mode: str
     collection: str
     qdrant_ready: bool
@@ -110,4 +111,5 @@ class HealthStatus(BaseModel):
     chat_model: str
     embedding_model: str
     embedding_dim: int
+    gemini_configured: bool = False
     detail: str | None = None

@@ -16,6 +16,8 @@ from tests_helpers import TEST_EMBEDDING_DIM, DeterministicEmbeddings, FakeChatM
 @pytest.fixture
 def test_settings() -> Settings:
     return Settings(
+        _env_file=None,
+        vector_store_provider="qdrant",
         qdrant_mode="memory",
         qdrant_collection="test_docs",
         gemini_chat_model="fake-gemini-model",

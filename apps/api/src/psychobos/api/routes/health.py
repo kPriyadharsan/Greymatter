@@ -22,6 +22,8 @@ def health_check(
         response.status_code = status.HTTP_503_SERVICE_UNAVAILABLE
     return HealthResponse(
         status=info.status,
+        vector_store_provider=info.vector_store_provider,
+        gemini_configured=info.gemini_configured,
         qdrant=QdrantHealth(
             mode=info.qdrant_mode,
             collection=info.collection,

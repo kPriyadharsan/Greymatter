@@ -11,12 +11,16 @@ import uuid
 
 import pytest
 
-from psychobos.core.config import Settings
+from psychobos.core.config import Settings, is_configured_value
 from psychobos.rag import QueryFilters, RAGService
 from psychobos.rag.providers import build_chat_model, build_embeddings
 
-HAS_GEMINI = bool(os.getenv("GOOGLE_API_KEY") and os.getenv("GEMINI_CHAT_MODEL"))
-HAS_QDRANT_SERVER = bool(os.getenv("QDRANT_MODE") == "server" and os.getenv("QDRANT_URL"))
+HAS_GEMINI = is_configured_value(os.getenv("GOOGLE_API_KEY")) and is_configured_value(
+    os.getenv("GEMINI_CHAT_MODEL")
+)
+HAS_QDRANT_SERVER = (
+    os.getenv("QDRANT_MODE") == "server" and is_configured_value(os.getenv("QDRANT_URL"))
+)
 
 
 @pytest.mark.skipif(

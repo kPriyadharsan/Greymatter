@@ -18,6 +18,7 @@ from psychobos.core.config import Settings
 from psychobos.rag.chunker import chunk_documents, make_doc_id
 from psychobos.rag.citations import validate_citations
 from psychobos.rag.exceptions import (
+    ConfigurationError,
     DocumentNotFoundError,
     FileTooLargeError,
     GenerationError,
@@ -25,6 +26,7 @@ from psychobos.rag.exceptions import (
     VectorStoreError,
 )
 from psychobos.rag.loaders import compute_content_hash, load_bytes, load_path, sanitize_filename
+from psychobos.rag.milvus_store import MilvusStore
 from psychobos.rag.models import (
     SUPPORTED_EXTENSIONS,
     DeleteDocumentResult,
@@ -39,6 +41,7 @@ from psychobos.rag.models import (
 )
 from psychobos.rag.prompts import RAG_PROMPT, format_context, sanitize_question
 from psychobos.rag.providers import build_chat_model, build_embeddings
+from psychobos.rag.store_protocol import VectorStoreProtocol
 from psychobos.rag.vectorstore import QdrantStore
 
 
@@ -107,6 +110,7 @@ class RAGService:
         self,
         settings: Settings,
         *,
+        vector_store: VectorStoreProtocol | None = None,
         qdrant_client: QdrantClient | None = None,
         embeddings: Embeddings | None = None,
         chat_model: BaseChatModel | None = None,
@@ -117,12 +121,21 @@ class RAGService:
         self._embeddings_factory = embeddings_factory or (lambda: build_embeddings(settings))
         self._chat_model_factory = chat_model_factory or (lambda: build_chat_model(settings))
         self._chat_model = chat_model
-        self._store = QdrantStore(
-            settings,
-            client=qdrant_client,
-            embeddings=embeddings,
-            embeddings_factory=self._embeddings_factory,
-        )
+        if vector_store is not None:
+            self._store: VectorStoreProtocol = vector_store
+        elif settings.vector_store_provider == "milvus":
+            self._store = MilvusStore(
+                settings,
+                embeddings=embeddings,
+                embeddings_factory=self._embeddings_factory,
+            )
+        else:
+            self._store = QdrantStore(
+                settings,
+                client=qdrant_client,
+                embeddings=embeddings,
+                embeddings_factory=self._embeddings_factory,
+            )
 
     @property
     def settings(self) -> Settings:
@@ -134,30 +147,36 @@ class RAGService:
         return self._chat_model
 
     def health(self) -> HealthStatus:
-        """Inspect Qdrant connectivity and report current configuration."""
+        """Inspect active vector store connectivity and report safe configuration."""
+        provider = self._settings.vector_store_provider
+        mode = "zilliz-cloud" if provider == "milvus" else self._settings.qdrant_mode
         try:
             self._store.ensure_collection()
             points_count = self._store.count_points()
             return HealthStatus(
                 status="ok",
-                qdrant_mode=self._settings.qdrant_mode,
-                collection=self._settings.qdrant_collection,
+                vector_store_provider=provider,
+                qdrant_mode=mode,
+                collection=self._store.collection_name,
                 qdrant_ready=True,
                 points_count=points_count,
                 chat_model=self._settings.gemini_chat_model or "<unset>",
                 embedding_model=self._settings.gemini_embedding_model,
                 embedding_dim=self._settings.gemini_embedding_dim,
+                gemini_configured=self._settings.gemini_configured,
             )
-        except VectorStoreError as exc:
+        except (VectorStoreError, ConfigurationError) as exc:
             return HealthStatus(
                 status="degraded",
-                qdrant_mode=self._settings.qdrant_mode,
-                collection=self._settings.qdrant_collection,
+                vector_store_provider=provider,
+                qdrant_mode=mode,
+                collection=self._store.collection_name,
                 qdrant_ready=False,
                 points_count=None,
                 chat_model=self._settings.gemini_chat_model or "<unset>",
                 embedding_model=self._settings.gemini_embedding_model,
                 embedding_dim=self._settings.gemini_embedding_dim,
+                gemini_configured=self._settings.gemini_configured,
                 detail=exc.message,
             )
 

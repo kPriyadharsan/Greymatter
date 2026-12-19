@@ -34,6 +34,8 @@ class ModelsHealth(BaseModel):
 
 class HealthResponse(BaseModel):
     status: Literal["ok", "degraded"]
+    vector_store_provider: str = "qdrant"
+    gemini_configured: bool = False
     qdrant: QdrantHealth
     models: ModelsHealth
 
