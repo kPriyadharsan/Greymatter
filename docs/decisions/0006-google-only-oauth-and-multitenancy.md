@@ -12,5 +12,5 @@ Accepted
   - `documents.user_id` and `conversations.user_id` (nullable for legacy records; never auto-assigned).
   - User-scoped deterministic `doc_id = uuid5(NAMESPACE, f"doc:{user_id}:{content_hash}")` plus partial unique index on `(user_id, content_hash) WHERE user_id IS NOT NULL`.
   - Nullable `user_id` (`VARCHAR(128)`) scalar field in Zilliz Cloud Milvus schema; every search enforces `user_id == "<verified_session_user_id>"` and refuses to run without it.
-  - Explicit admin CLI `psychobos auth claim-legacy --user-id <UUID> [--dry-run | --apply --yes]` to inspect and claim legacy NULL-owned data.
+  - Explicit admin CLI `greymatter auth claim-legacy --user-id <UUID> [--dry-run | --apply --yes]` to inspect and claim legacy NULL-owned data.
 - **Progressive frontend UX:** pages are publicly browsable with zero private data leakage; protected actions trigger the minimal Google-only sign-in modal.

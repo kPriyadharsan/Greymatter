@@ -1,9 +1,9 @@
 # Shared Contracts (`packages/shared`)
 
-Reserved for cross-app schemas and contracts shared between `apps/web` and `apps/api`.
+Reserved for cross-app schemas and contracts shared between `frontend/` and `backend/`.
 
-Currently, TypeScript DTOs live directly in `apps/web/src/types/api.ts` and mirror the
-FastAPI Pydantic models in `apps/api/src/psychobos/api/schemas.py`.
+Currently, TypeScript DTOs live directly in `frontend/src/types/api.ts` and mirror the
+FastAPI Pydantic models in `backend/greymatter/api/schemas.py`.
 
 ## Planned Future Additions
 

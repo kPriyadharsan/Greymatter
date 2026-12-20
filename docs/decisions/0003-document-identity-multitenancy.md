@@ -1,5 +1,7 @@
 # ADR 0003: Document Identity & Future Multi-Tenant Isolation
 
+> *Historical ADR — path and project name reflect the pre-migration `PSYCHOBOS` / `apps/api/src/psychobos` layout (now `Grey Matter` / `backend/greymatter`).*
+
 ## Status
 Proposed (Design documented — not yet implemented)
 

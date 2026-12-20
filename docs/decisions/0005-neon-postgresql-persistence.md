@@ -1,5 +1,7 @@
 # ADR 0005: Neon PostgreSQL for Relational Persistence
 
+> *Historical ADR — `PSYCHOBOS` refers to the application's former name (now `Grey Matter`).*
+
 ## Status
 Accepted
 

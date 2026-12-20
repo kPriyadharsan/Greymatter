@@ -1,5 +1,7 @@
 # ADR 0004: Consolidate on Zilliz Cloud (Milvus) Only
 
+> *Historical ADR — `PSYCHOBOS` refers to the application's former name (now `Grey Matter`).*
+
 ## Status
 Accepted (supersedes earlier Qdrant-based configuration)
 

@@ -1,0 +1,184 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+:root {
+  /* Surfaces & borders */
+  --bg: #ffffff;
+  --sidebar-bg: #fafafa;
+  --surface: #ffffff;
+  --surface-muted: #f9fafb;
+  --surface-hover: #f3f4f6;
+  --border: #eaeaea;
+  --border-strong: #d4d4d8;
+  --row-divider: #f3f4f6;
+
+  /* Typography ink */
+  --text: #111827;
+  --text-body: #1f2937;
+  --text-secondary: #6b7280;
+  --text-muted: #9ca3af;
+
+  /* Brand & interactive accents */
+  --accent: #2563eb;
+  --accent-hover: #1d4ed8;
+  --accent-fg: #ffffff;
+  --brand: #2563eb;
+  --brand-sky: #38bdf8;
+  --brand-soft: #dbeafe;
+  --brand-border: #bfdbfe;
+  --ai-accent: #8b5cf6;
+  --ai-soft: #faf5ff;
+
+  /* Status */
+  --success: #15803d;
+  --success-soft: #f0fdf4;
+  --danger: #dc2626;
+  --danger-soft: #fef2f2;
+  --warning: #b45309;
+  --warning-soft: #fffbeb;
+}
+
+.dark {
+  --bg: #0b0c0f;
+  --sidebar-bg: #101216;
+  --surface: #14161b;
+  --surface-muted: #181b21;
+  --surface-hover: #1e222a;
+  --border: #262a33;
+  --border-strong: #373d4a;
+  --row-divider: #1f232b;
+
+  --text: #f9fafb;
+  --text-body: #e5e7eb;
+  --text-secondary: #9ca3af;
+  --text-muted: #6b7280;
+
+  --accent: #3b82f6;
+  --accent-hover: #2563eb;
+  --accent-fg: #ffffff;
+  --brand: #3b82f6;
+  --brand-sky: #38bdf8;
+  --brand-soft: #172554;
+  --brand-border: #1e3a8a;
+  --ai-accent: #a78bfa;
+  --ai-soft: #1e1b4b;
+
+  --success: #4ade80;
+  --success-soft: #052e16;
+  --danger: #f87171;
+  --danger-soft: #2a1215;
+  --warning: #fbbf24;
+  --warning-soft: #291e09;
+}
+
+@layer base {
+  html,
+  body,
+  #root {
+    height: 100%;
+  }
+
+  body {
+    background-color: var(--bg);
+    color: var(--text-body);
+    font-family:
+      "Geist",
+      ui-sans-serif,
+      system-ui,
+      -apple-system,
+      BlinkMacSystemFont,
+      "Segoe UI",
+      sans-serif;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  code,
+  pre,
+  .font-mono {
+    font-family: "Geist Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  }
+
+  button,
+  [role="button"] {
+    cursor: pointer;
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Smooth indeterminate shimmer progress bar (no fake percentages) */
+@keyframes greymatter-indeterminate {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(300%);
+  }
+}
+
+@keyframes greymatter-sheen {
+  0% {
+    background-position: 200% 0;
+  }
+  100% {
+    background-position: -200% 0;
+  }
+}
+
+@keyframes greymatter-check-draw {
+  0% {
+    stroke-dashoffset: 24;
+  }
+  100% {
+    stroke-dashoffset: 0;
+  }
+}
+
+.progress-indeterminate {
+  animation: greymatter-indeterminate 1.6s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+
+.progress-sheen {
+  background-image: linear-gradient(
+    90deg,
+    #2563eb 0%,
+    #38bdf8 50%,
+    #2563eb 100%
+  );
+  background-size: 200% 100%;
+  animation: greymatter-sheen 2.4s linear infinite;
+}
+
+.check-draw {
+  stroke-dasharray: 24;
+  stroke-dashoffset: 24;
+  animation: greymatter-check-draw 0.45s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .progress-indeterminate,
+  .progress-sheen,
+  .check-draw {
+    animation: none;
+  }
+  .check-draw {
+    stroke-dashoffset: 0;
+  }
+}
+
+/* Subtle custom scrollbars */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: var(--border-strong);
+  border-radius: 9999px;
+}

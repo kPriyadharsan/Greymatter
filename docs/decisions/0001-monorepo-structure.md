@@ -14,3 +14,6 @@ PSYCHOBOS started as a standalone Python package (`src/psychobos/`) with `tests/
 - Avoid empty placeholder `models/` or `services/` directories because `rag/models.py`, `api/schemas.py`, and `rag/service.py` already hold those responsibilities cleanly.
 - Preserve `apps/api/src/psychobos/cli/` so existing CLI commands continue working unchanged.
 - Reserve `packages/shared/` for future OpenAPI-generated TypeScript contracts.
+
+## Migration Update (2026-12-21)
+The original monorepo directories were later migrated from `apps/web/` and `apps/api/` (including root `pyproject.toml`, `uv.lock`, `.python-version`, and `alembic.ini`) into root-level `frontend/` and `backend/` (`backend/greymatter/`, `backend/api/`, `backend/migrations/`, `backend/tests/`), keeping `packages/shared/` at the repository root. The Python package was subsequently renamed from `psychobos` to `greymatter` and `@psychobos/web` to `@greymatter/web`, while preserving API contracts, migrations, and the live Zilliz collection identifier `psychobos_documents`. *(Earlier `PSYCHOBOS` / `psychobos` references in this ADR are historical.)*

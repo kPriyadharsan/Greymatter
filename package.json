@@ -1,17 +1,18 @@
 {
-  "name": "psychobos-monorepo",
+  "name": "greymatter-monorepo",
   "private": true,
-  "description": "PSYCHOBOS document intelligence and RAG monorepo",
+  "description": "Grey Matter — AI-powered document intelligence and private digital library monorepo",
   "workspaces": [
-    "apps/web"
+    "frontend",
+    "packages/*"
   ],
   "scripts": {
-    "dev:web": "npm --workspace=apps/web run dev",
-    "build:web": "npm --workspace=apps/web run build",
-    "typecheck:web": "npm --workspace=apps/web run typecheck",
-    "lint:web": "npm --workspace=apps/web run lint",
-    "dev:api": "uv run psychobos serve --host 127.0.0.1 --port 8000 --reload",
-    "test:api": "uv run pytest",
-    "lint:api": "uv run ruff check ."
+    "dev:web": "npm --workspace=frontend run dev",
+    "build:web": "npm --workspace=frontend run build",
+    "typecheck:web": "npm --workspace=frontend run typecheck",
+    "lint:web": "npm --workspace=frontend run lint",
+    "dev:api": "uv run --project backend uvicorn greymatter.main:app --reload --host 127.0.0.1 --port 8000",
+    "test:api": "uv run --project backend pytest backend/tests/unit backend/tests/api -v",
+    "lint:api": "uv run --project backend ruff check --config backend/pyproject.toml backend"
   }
 }

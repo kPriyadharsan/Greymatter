@@ -1,35 +1,49 @@
-# Python
-__pycache__/
-*.py[cod]
-*$py.class
-*.egg-info/
-dist/
-build/
-.venv/
-
-# Env & secrets
+# Environment & secrets
 .env
 .env.*
+**/.env
+**/.env.*
 !.env.example
+!.env.*.example
+!**/.env.example
+!**/.env.*.example
 
-# Runtime data
-data/
+# Python
+.venv/
+**/.venv/
+__pycache__/
+**/__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+**/.pytest_cache/
+.ruff_cache/
+**/.ruff_cache/
+.mypy_cache/
+**/.mypy_cache/
+.coverage
+*.egg-info/
+build/
 
 # Node / Frontend
 node_modules/
-apps/web/dist/
-apps/web/.env
-apps/web/.env.*
-!apps/web/.env.example
+**/node_modules/
+dist/
+**/dist/
+coverage/
+**/coverage/
 
-# Testing & tooling
-.pytest_cache/
-.ruff_cache/
-.mypy_cache/
-.coverage
-
-# IDE / OS
-.vscode/
-.idea/
+# Build, deploy & local temporary artifacts
+*.tsbuildinfo
+*.log
+.vercel/
+**/.vercel/
+playwright-report/
+test-results/
+data/
 .DS_Store
 Thumbs.db
+
+# IDE / Editor
+.vscode/
+.idea/

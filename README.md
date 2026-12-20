@@ -1,29 +1,34 @@
-# PSYCHOBOS
+# Grey Matter — AI Document Library & RAG Workspace
 
-Document intelligence and Retrieval-Augmented Generation (RAG) monorepo:
+Document intelligence and Retrieval-Augmented Generation (RAG) monorepo — **Your knowledge, intelligently connected.** *(Zilliz collection `psychobos_documents` preserved for live vector compatibility.)*
 
 ```text
-React + Vite (apps/web)  -->  FastAPI (apps/api)  -->  RAG Package  -->  LangChain  -->  Zilliz Cloud + Gemini
+React + Vite (frontend/)  -->  FastAPI (backend/greymatter/)  -->  LangChain  -->  Zilliz Cloud + Gemini
 ```
 
 ## Monorepo Layout
 
 ```text
-psychobos/
-├── apps/
-│   ├── web/            # React 19 + Vite + TypeScript + Tailwind CSS frontend
-│   └── api/            # FastAPI backend, RAG package, CLI, Vercel entrypoint, tests
+Greymatter/
+├── frontend/             # React 19 + Vite + TypeScript + Tailwind CSS frontend (@greymatter/web)
+├── backend/              # FastAPI backend, greymatter package, Alembic migrations, CLI, tests
+│   ├── api/index.py      # ASGI export wrapper (greymatter.main:app)
+│   ├── greymatter/       # Core FastAPI app, RAG pipeline, DB models/repos, auth, CLI
+│   ├── migrations/       # Alembic migrations (0001–0004)
+│   ├── tests/            # Unit, API, and live integration tests
+│   ├── alembic.ini       # Alembic config (uses %(here)s/migrations)
+│   ├── pyproject.toml    # uv project config (Python 3.12, [tool.vercel] entrypoint)
+│   ├── uv.lock           # Locked Python dependencies
+│   ├── .python-version   # Python 3.12 pin
+│   └── vercel.json       # Backend Vercel config
 ├── packages/
-│   └── shared/         # Reserved for shared OpenAPI/TypeScript contracts
-├── docs/
-│   ├── architecture/   # System architecture and known limitations
-│   ├── api/            # REST & SSE API contract
-│   └── decisions/      # ADRs (monorepo, Vercel, multi-tenancy, Zilliz-only)
-├── scripts/            # Local dev helper scripts
-├── package.json        # Root npm workspace scripts
-├── pyproject.toml      # Root uv Python project configuration (Python 3.12)
-├── uv.lock             # Locked Python dependencies
-└── vercel.json         # Root Vercel SPA deployment config (apps/web)
+│   └── shared/           # Reserved for shared OpenAPI/TypeScript contracts
+├── docs/                 # Architecture, API, auth, and ADRs
+├── scripts/              # Local dev helper scripts
+├── package.json          # Root npm workspace (frontend, packages/*)
+├── package-lock.json     # Root npm lockfile
+├── .env.example          # Canonical backend env template (copy to .env)
+└── vercel.json           # Root Vercel SPA fallback config (frontend/)
 ```
 
 ## Local Development
@@ -31,67 +36,61 @@ psychobos/
 ### Prerequisites
 - Python **3.12** and `uv`
 - Node.js 20+ and `npm`
-- A **Zilliz Cloud** Free cluster (public endpoint URI + API token)
+- A **Zilliz Cloud** cluster (public endpoint URI + API token; collection `psychobos_documents`)
 - A **Google AI Studio** Gemini API key + active chat model ID
+- A **Neon PostgreSQL** database (`DATABASE_URL` pooled + `DATABASE_URL_DIRECT` direct)
 
 ### 1. Install dependencies
 
 ```powershell
-uv sync
-npm install
+uv sync --frozen --project backend --python 3.12
+npm ci
 ```
 
 ### 2. Configure environment
 
-- **Backend:** Ensure `.env` (copied from `.env.example`) has:
-  - `GOOGLE_API_KEY`, `GEMINI_CHAT_MODEL`, `GEMINI_EMBEDDING_MODEL`, `GEMINI_EMBEDDING_DIM`
-  - `ZILLIZ_CLOUD_URI`, `ZILLIZ_CLOUD_TOKEN`, `MILVUS_COLLECTION_NAME`
-  - `DATABASE_URL` (Neon pooled URL) and `DATABASE_URL_DIRECT` (Neon direct URL)
+- **Backend:** Root `.env` (copied from `.env.example`) holds `GOOGLE_API_KEY`, `GEMINI_CHAT_MODEL`, `GEMINI_EMBEDDING_MODEL`, `GEMINI_EMBEDDING_DIM`, `ZILLIZ_CLOUD_URI`, `ZILLIZ_CLOUD_TOKEN`, `MILVUS_COLLECTION_NAME=psychobos_documents` *(preserved for live 445-vector compatibility)*, `DATABASE_URL`, `DATABASE_URL_DIRECT`, Google OAuth credentials, and `SESSION_COOKIE_NAME=greymatter_session` / `CSRF_COOKIE_NAME=greymatter_csrf`.
+- **Frontend:** `frontend/.env` (copied from `frontend/.env.example`) holds public `VITE_API_BASE_URL` (leave blank locally to use the Vite dev proxy) and `VITE_DEV_PROXY_TARGET=http://127.0.0.1:8000`.
 
-### 3. Run database migrations (Neon PostgreSQL)
+### 3. Check database migrations (Neon PostgreSQL)
 
 ```powershell
-uv run alembic upgrade head
-uv run alembic current
-uv run alembic history
+uv run --project backend alembic -c backend/alembic.ini current
+uv run --project backend alembic -c backend/alembic.ini heads
 ```
 
-*(Optional)* If Zilliz Cloud already contains indexed documents created before PostgreSQL was added, run the idempotent metadata backfill:
-
-```powershell
-uv run psychobos db backfill
-```
+*(Only run `upgrade head` when intentionally applying pending migrations.)*
 
 ### 4. Run backend & frontend
 
 ```powershell
 # Terminal 1 — FastAPI (http://127.0.0.1:8000, docs at /docs)
-npm run dev:api
+uv run --project backend uvicorn greymatter.main:app --reload --host 127.0.0.1 --port 8000
 
 # Terminal 2 — React + Vite (http://localhost:5173)
 npm run dev:web
 ```
 
-Or launch both windows via `./scripts/dev.ps1`.
+> **Windows note:** Async Psycopg 3 requires `asyncio.SelectorEventLoop` on Windows. Use `./scripts/dev.ps1` or run `uvicorn` inside `asyncio.Runner(loop_factory=asyncio.SelectorEventLoop)`. Linux and Vercel are unaffected.
 
-### 4. CLI commands
+### 5. CLI commands
 
 ```powershell
-uv run psychobos ingest ./docs --tag onboarding
-uv run psychobos query "How does ingestion work?" --top-k 5
-uv run psychobos docs list
-uv run psychobos docs delete <doc_id>
+uv run --project backend greymatter ingest ./docs --tag onboarding
+uv run --project backend greymatter query "How does ingestion work?" --top-k 5
+uv run --project backend greymatter docs list
+uv run --project backend greymatter docs delete <doc_id>
 ```
 
 ## Verification Commands
 
 ```powershell
 # Backend offline tests & linting (uses FakeMilvusClient, zero cloud calls)
-uv run ruff check .
-uv run pytest apps/api/tests/unit apps/api/tests/api -v
+uv run --project backend ruff check backend
+uv run --project backend pytest backend/tests/unit backend/tests/api -v
 
 # Live Zilliz Cloud + Gemini integration tests (requires real values in .env)
-uv run pytest apps/api/tests/integration/test_live_zilliz.py -v -rs
+uv run --project backend pytest backend/tests/integration/test_live_zilliz.py -v -rs
 
 # Frontend
 npm run typecheck:web
@@ -99,7 +98,9 @@ npm run lint:web
 npm run build:web
 ```
 
-- **Embedding batching & rate limiting:** Configured via `GEMINI_EMBEDDING_BATCH_SIZE` (`100` max), `GEMINI_EMBEDDING_MAX_CONCURRENCY` (`1`), `GEMINI_EMBEDDING_MAX_RETRIES` (`3`), `GEMINI_EMBEDDING_REQUESTS_PER_MINUTE` (`60`), and `GEMINI_EMBEDDING_MAX_RETRY_SECONDS` (`60`). The limiter is **process-local** (protects a single running worker, not a distributed quota manager across serverless instances). On Gemini free-tier quota exhaustion, uploads return HTTP `429` (`GEMINI_RATE_LIMITED`) with `retry_after_seconds` and mark the document `failed` so retry is safe and idempotent.
+## Vercel Deployment (Two Independent Projects)
+
+See [ADR 0002: Vercel deployment strategy](docs/decisions/0002-vercel-deployment.md) for configuring `Grey Matter Frontend` (`Root Directory: frontend`) and `Grey Matter Backend` (`Root Directory: backend`, `[tool.vercel] entrypoint = "greymatter.main:app"`).
 
 ## Docs
 

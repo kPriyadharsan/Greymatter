@@ -1,13 +1,13 @@
 # Architecture Overview
 
 ```text
-React + Vite (apps/web)
+React + Vite (frontend/)
         │  HTTP / SSE (centralized typed client)
         ▼
-FastAPI (apps/api/src/psychobos/api)
+FastAPI (backend/greymatter/api)
         ├──► PostgreSQL (Neon, SQLAlchemy 2.x + Psycopg 3)
         │      documents, document_versions, conversations, messages
-        └──► RAG Package (apps/api/src/psychobos/rag)
+        └──► RAG Package (backend/greymatter/rag)
                │  LangChain orchestration (Gemini, chunking, prompts, citations)
                ▼
              Zilliz Cloud (Milvus via pymilvus)  +  Google Gemini
@@ -15,11 +15,11 @@ FastAPI (apps/api/src/psychobos/api)
 
 ## Key Boundaries
 
-- **`apps/web`** never receives Gemini, Zilliz Cloud, or PostgreSQL credentials.
-- **`apps/api/src/psychobos/db`** encapsulates ORM models, Neon async engine lifecycle (`DatabaseManager`), safe redacted error classification, and repositories.
-- **`apps/api/src/psychobos/rag`** owns loading, chunking, citation validation, prompt-injection hardening, `MilvusStore` (Zilliz Cloud), and Gemini factories.
-- **`apps/api/migrations`** holds Alembic migrations targeting `DATABASE_URL_DIRECT` only.
-- **`apps/api/src/psychobos/cli`** preserves existing CLI commands plus `psychobos db backfill`.
+- **`frontend/`** never receives Gemini, Zilliz Cloud, or PostgreSQL credentials.
+- **`backend/greymatter/db`** encapsulates ORM models, Neon async engine lifecycle (`DatabaseManager`), safe redacted error classification, and repositories.
+- **`backend/greymatter/rag`** owns loading, chunking, citation validation, prompt-injection hardening, `MilvusStore` (Zilliz Cloud), and Gemini factories.
+- **`backend/migrations`** holds Alembic migrations targeting `DATABASE_URL_DIRECT` only.
+- **`backend/greymatter/cli`** preserves existing CLI commands plus `greymatter db backfill`.
 
 ## `DEFAULT_SCORE_THRESHOLD` Behavior
 

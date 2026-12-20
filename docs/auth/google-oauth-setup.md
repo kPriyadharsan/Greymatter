@@ -1,13 +1,13 @@
 # Google OAuth Setup Guide (Identity Only)
 
-PSYCHOBOS uses **Google OpenID Connect only** (`openid`, `email`, `profile`) with Authorization Code Flow + PKCE (`S256`). No passwords, OTPs, magic links, or other OAuth providers are supported.
+Grey Matter uses **Google OpenID Connect only** (`openid`, `email`, `profile`) with Authorization Code Flow + PKCE (`S256`). No passwords, OTPs, magic links, or other OAuth providers are supported.
 
 ## 1. Create an OAuth Client in Google Cloud Console
 
 1. Open **Google Cloud Console** and select/create a project (no billing required for OAuth identity).
 2. Go to **Google Auth Platform** (or **APIs & Services → OAuth consent screen**).
 3. Choose **External** audience so general Google accounts can sign in.
-4. Fill in application name (`PSYCHOBOS`) and developer contact email.
+4. Fill in application name (`Grey Matter`) and developer contact email.
 5. Keep scopes strictly to:
    - `openid`
    - `email`
@@ -19,7 +19,7 @@ PSYCHOBOS uses **Google OpenID Connect only** (`openid`, `email`, `profile`) wit
 9. Configure **Authorized redirect URIs** (local dev via Vite proxy):
    - `http://localhost:5173/api/v1/auth/google/callback`
    *(If calling FastAPI directly without the Vite proxy, also register `http://127.0.0.1:8000/api/v1/auth/google/callback` and set `GOOGLE_OAUTH_REDIRECT_URI` to match exactly.)*
-10. Copy the **Client ID** and **Client Secret** into `E:\PSYCHOBOS\.env`:
+10. Copy the **Client ID** and **Client Secret** into the repository root `.env`:
 
 ```env
 GOOGLE_OAUTH_CLIENT_ID=<your-client-id>.apps.googleusercontent.com

@@ -1,6 +1,6 @@
 # Gemini Quota Management
 
-PSYCHOBOS enforces separate, configurable application budgets for **embedding** and **chat** models against the observed Google AI Studio Free Tier limits:
+Grey Matter enforces separate, configurable application budgets for **embedding** and **chat** models against the observed Google AI Studio Free Tier limits:
 
 | Model Role | Observed AI Studio Limit | Default App Budget |
 | --- | --- | --- |
