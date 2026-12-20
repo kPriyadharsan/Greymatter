@@ -10,7 +10,11 @@ Deploy the **Grey Matter — AI Agent Orchestration Playground** `frontend/` and
 - **Dependencies:** `backend/requirements.txt` and `backend/pyproject.toml`
 - **Environment Variables:**
   - `APP_ENV=production`
+  - `LOG_LEVEL=INFO`
   - `CORS_ORIGINS=https://<your-frontend-project>.vercel.app`
+  - `SESSION_COOKIE_SECURE=true` *(when OAuth is implemented)*
+
+Add Gemini, Zilliz, Neon, OAuth, or R2 credentials only when those integrations are implemented. See [ENVIRONMENT_VARIABLES.md](ENVIRONMENT_VARIABLES.md) for the complete variable reference.
 
 No Uvicorn process management or `vercel.json` builds array is required on Vercel's current Python runtime.
 
@@ -23,6 +27,10 @@ No Uvicorn process management or `vercel.json` builds array is required on Verce
 - **SPA Routing:** Handled by `frontend/vercel.json` rewrite (`/(.*) -> /index.html`)
 - **Environment Variables:**
   - `VITE_API_BASE_URL=https://<your-backend-project>.vercel.app`
+  - `VITE_APP_NAME=Grey Matter`
+  - `VITE_APP_ENV=production`
+
+Never place server-side secrets in frontend Vercel environment variables.
 
 ## Preview Deployments & CORS
 

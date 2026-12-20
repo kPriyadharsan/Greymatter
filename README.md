@@ -37,7 +37,9 @@ FastAPI Backend (backend/app/main.py -> app)
 
 - `frontend/` — Standalone Vite + React + TypeScript SPA (Vercel Root Directory: `frontend`)
 - `backend/` — Standalone Python 3.12 + FastAPI API (Vercel Root Directory: `backend`)
-- `docs/` — Architecture, orchestration, API, security, and Vercel deployment guides
+- `docs/` — Architecture, orchestration, API, environment variables, security, and Vercel deployment guides
+
+See [docs/ENVIRONMENT_VARIABLES.md](docs/ENVIRONMENT_VARIABLES.md) for the complete reference of active frontend/backend variables and reserved optional integrations.
 
 ## Local Development
 
