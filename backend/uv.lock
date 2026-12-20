@@ -3,41 +3,6 @@ revision = 5
 requires-python = "==3.12.*"
 
 [[package]]
-name = "agent-flow-playground-backend"
-version = "1.0.0"
-source = { virtual = "." }
-dependencies = [
-    { name = "fastapi" },
-    { name = "pydantic" },
-    { name = "pydantic-settings" },
-    { name = "uvicorn" },
-]
-
-[package.dev-dependencies]
-dev = [
-    { name = "httpx" },
-    { name = "pytest" },
-    { name = "pytest-asyncio" },
-    { name = "ruff" },
-]
-
-[package.metadata]
-requires-dist = [
-    { name = "fastapi", specifier = ">=0.115.0,<1.0.0" },
-    { name = "pydantic", specifier = ">=2.9.0,<3.0.0" },
-    { name = "pydantic-settings", specifier = ">=2.6.0,<3.0.0" },
-    { name = "uvicorn", specifier = ">=0.32.0,<1.0.0" },
-]
-
-[package.metadata.requires-dev]
-dev = [
-    { name = "httpx", specifier = ">=0.27.0,<1.0.0" },
-    { name = "pytest", specifier = ">=8.3.0,<10.0.0" },
-    { name = "pytest-asyncio", specifier = ">=0.24.0,<2.0.0" },
-    { name = "ruff", specifier = ">=0.8.0,<1.0.0" },
-]
-
-[[package]]
 name = "annotated-doc"
 version = "0.0.7"
 source = { registry = "https://pypi.org/simple" }
@@ -111,6 +76,41 @@ dependencies = [
 sdist = { url = "https://files.pythonhosted.org/packages/10/90/26e35edac22d795c259f9c54dc97c28a08b53ec03c35225bfc5426974341/fastapi-0.168.3.tar.gz", hash = "sha256:cf94ae7ed632d1aefcd67c57367eef87550e553be913298775648f731fcc6c02", size = 569014, upload-time = "2026-12-17T21:44:07.009Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/5e/96/f77bb3a0a3fdaa6877bbe4cebf2b9792e495a267c3ded1483fe73f296b58/fastapi-0.168.3-py3-none-any.whl", hash = "sha256:8e53f25ff06f116f30b2478938bce798b8456b2c0ae0d3ef91939ae423226fcb", size = 165471, upload-time = "2026-12-17T21:44:05.508Z" },
+]
+
+[[package]]
+name = "grey-matter-backend"
+version = "1.0.0"
+source = { virtual = "." }
+dependencies = [
+    { name = "fastapi" },
+    { name = "pydantic" },
+    { name = "pydantic-settings" },
+    { name = "uvicorn" },
+]
+
+[package.dev-dependencies]
+dev = [
+    { name = "httpx" },
+    { name = "pytest" },
+    { name = "pytest-asyncio" },
+    { name = "ruff" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "fastapi", specifier = ">=0.115.0,<1.0.0" },
+    { name = "pydantic", specifier = ">=2.9.0,<3.0.0" },
+    { name = "pydantic-settings", specifier = ">=2.6.0,<3.0.0" },
+    { name = "uvicorn", specifier = ">=0.32.0,<1.0.0" },
+]
+
+[package.metadata.requires-dev]
+dev = [
+    { name = "httpx", specifier = ">=0.27.0,<1.0.0" },
+    { name = "pytest", specifier = ">=8.3.0,<10.0.0" },
+    { name = "pytest-asyncio", specifier = ">=0.24.0,<2.0.0" },
+    { name = "ruff", specifier = ">=0.8.0,<1.0.0" },
 ]
 
 [[package]]

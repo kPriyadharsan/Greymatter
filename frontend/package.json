@@ -1,5 +1,6 @@
 {
-  "name": "agent-flow-playground-frontend",
+  "name": "grey-matter-frontend",
+  "description": "Grey Matter — An intelligent AI-powered document and knowledge management platform.",
   "private": true,
   "version": "1.0.0",
   "type": "module",

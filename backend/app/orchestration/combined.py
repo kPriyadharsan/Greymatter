@@ -100,7 +100,7 @@ async def run_combined(
     async def report_fn() -> dict[str, object]:
         await asyncio.sleep(0.02)
         return {
-            "title": f"Agent Flow Summary ({route.upper()})",
+            "title": f"Grey Matter Summary ({route.upper()})",
             "report": agg.output["draft"],
             "validated": validated,
             "route": route,

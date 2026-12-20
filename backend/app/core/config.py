@@ -18,7 +18,7 @@ class Settings(BaseSettings):
         case_sensitive=False,
     )
 
-    app_name: str = "Agent Flow Playground API"
+    app_name: str = "Grey Matter API"
     app_env: str = "development"
     log_level: str = "INFO"
 

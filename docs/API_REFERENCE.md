@@ -1,4 +1,4 @@
-# API Reference
+# Grey Matter API Reference
 
 Base prefix: `/api/v1` (interactive docs at `/docs`, OpenAPI JSON at `/openapi.json`).
 

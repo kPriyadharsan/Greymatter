@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
+import { BRAND_STORAGE_KEYS } from "../config/brand";
 import type { LocalRunRecord, WorkflowId, WorkflowRunResponse } from "../types/api";
-
-const STORAGE_KEY = "afp_local_progress_v1";
 
 interface ProgressState {
   completedWorkflows: WorkflowId[];
@@ -10,7 +9,9 @@ interface ProgressState {
 
 function readStored(): ProgressState {
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
+    const raw =
+      localStorage.getItem(BRAND_STORAGE_KEYS.progress) ??
+      localStorage.getItem(BRAND_STORAGE_KEYS.legacyProgress);
     if (!raw) return { completedWorkflows: [], recentRuns: [] };
     const parsed = JSON.parse(raw) as Partial<ProgressState>;
     return {
@@ -28,7 +29,10 @@ export function useLocalProgress() {
 
   useEffect(() => {
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(progress));
+      localStorage.setItem(BRAND_STORAGE_KEYS.progress, JSON.stringify(progress));
+      if (localStorage.getItem(BRAND_STORAGE_KEYS.legacyProgress) !== null) {
+        localStorage.removeItem(BRAND_STORAGE_KEYS.legacyProgress);
+      }
     } catch {
       // Ignore storage quota errors in restricted browsing modes.
     }

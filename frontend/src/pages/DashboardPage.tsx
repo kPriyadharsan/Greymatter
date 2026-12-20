@@ -1,5 +1,7 @@
 import { ArrowRight, CheckCircle2, RotateCcw, ShieldCheck } from "lucide-react";
 import { Link } from "react-router-dom";
+import { BrandIcon } from "../components/brand/BrandLogo";
+import { BRAND_NAME } from "../config/brand";
 import { WorkerStatusBadge } from "../components/workflow/WorkerStatusBadge";
 import type { LocalRunRecord, WorkflowCatalogItem, WorkflowId } from "../types/api";
 
@@ -25,10 +27,13 @@ export function DashboardPage({
     <div style={{ display: "flex", flexDirection: "column", gap: 28 }}>
       {/* Welcome */}
       <section>
-        <h1 className="hero-title">Agent Flow Playground</h1>
+        <div style={{ display: "flex", alignItems: "center", gap: 14, marginBottom: 4 }}>
+          <BrandIcon size={44} decorative />
+          <h1 className="hero-title">{BRAND_NAME}</h1>
+        </div>
         <p className="subtitle">
-          Learn how AI agent orchestration works through six hands-on, deterministic labs and a
-          declarative sandbox policy simulator. Runs completely free with no API keys or database.
+          Explore AI agent orchestration through six hands-on, deterministic labs and a declarative
+          sandbox policy simulator. Runs completely free with no API keys or database.
         </p>
         <div style={{ display: "flex", flexWrap: "wrap", gap: 10, marginTop: 18 }}>
           <Link to="/playground/sequential" className="btn btn-primary">

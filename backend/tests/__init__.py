@@ -1,1 +1,1 @@
-"""Pytest test suite for Agent Flow Playground backend."""
+"""Pytest test suite for Grey Matter backend."""

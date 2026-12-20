@@ -1,7 +1,7 @@
 [project]
-name = "agent-flow-playground-backend"
+name = "grey-matter-backend"
 version = "1.0.0"
-description = "Educational FastAPI backend demonstrating AI agent orchestration patterns and a safe sandbox policy simulator."
+description = "Grey Matter FastAPI backend — AI agent orchestration patterns and declarative sandbox policy simulator."
 requires-python = ">=3.12,<3.13"
 dependencies = [
     "fastapi>=0.115.0,<1.0.0",

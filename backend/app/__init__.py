@@ -1,3 +1,3 @@
-"""Agent Flow Playground backend package."""
+"""Grey Matter backend package."""
 
 __version__ = "1.0.0"

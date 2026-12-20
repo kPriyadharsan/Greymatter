@@ -3,15 +3,51 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Agent Flow Playground — Learn AI Agent Orchestration</title>
+    <title>Grey Matter — Intelligent AI &amp; Agentic Workflows</title>
     <meta
       name="description"
-      content="Interactive educational playground for sequential, parallel, conditional, retry, human-in-the-loop, and combined AI agent orchestration."
+      content="An intelligent AI-powered document and knowledge management platform."
     />
+    <meta name="application-name" content="Grey Matter" />
+    <meta name="theme-color" content="#f7f7f5" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#0f1211" media="(prefers-color-scheme: dark)" />
+
+    <!-- Open Graph -->
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Grey Matter" />
+    <meta property="og:title" content="Grey Matter" />
+    <meta
+      property="og:description"
+      content="An intelligent AI-powered document and knowledge management platform."
+    />
+    <meta property="og:image" content="/og-image.png" />
+
+    <!-- Twitter / X -->
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="Grey Matter" />
+    <meta
+      name="twitter:description"
+      content="An intelligent AI-powered document and knowledge management platform."
+    />
+    <meta name="twitter:image" content="/og-image.png" />
+
+    <!-- Apple Web App -->
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="Grey Matter" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+
+    <!-- Icons & PWA Manifest -->
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png" />
+    <link rel="icon" type="image/png" sizes="16x16" href="/favicon-16x16.png" />
+    <link rel="shortcut icon" href="/favicon.ico" />
+    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
+    <link rel="manifest" href="/site.webmanifest" />
+
     <script>
       (() => {
-        const stored = localStorage.getItem("afp-theme");
+        const stored =
+          localStorage.getItem("grey-matter-theme") ?? localStorage.getItem("afp-theme");
         const prefersDark = window.matchMedia("(prefers-color-scheme: dark)").matches;
         if (stored === "dark" || (!stored && prefersDark)) {
           document.documentElement.classList.add("dark");

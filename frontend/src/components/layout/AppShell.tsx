@@ -13,7 +13,9 @@ import {
   X,
 } from "lucide-react";
 import { useState, type ReactNode } from "react";
-import { NavLink } from "react-router-dom";
+import { Link, NavLink } from "react-router-dom";
+import { BrandLockup } from "../brand/BrandLogo";
+import { BRAND_NAME } from "../../config/brand";
 import type { HealthResponse } from "../../types/api";
 import type { Theme } from "../../hooks/useTheme";
 
@@ -48,11 +50,15 @@ export function AppShell({ theme, onToggleTheme, health, healthError, children }
       )}
 
       <aside className={`sidebar ${mobileOpen ? "open" : ""}`} aria-label="Main navigation">
-        <div className="sidebar-brand" style={{ justifyContent: "space-between" }}>
-          <span style={{ display: "inline-flex", alignItems: "center", gap: 9 }}>
-            <Workflow size={18} style={{ color: "var(--accent)" }} />
-            Agent Flow Playground
-          </span>
+        <div className="sidebar-brand">
+          <Link
+            to="/"
+            onClick={() => setMobileOpen(false)}
+            className="sidebar-brand-link"
+            aria-label={`${BRAND_NAME} home`}
+          >
+            <BrandLockup size="compact" />
+          </Link>
           <button
             type="button"
             className="btn-icon mobile-menu-btn"

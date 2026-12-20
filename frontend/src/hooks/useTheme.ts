@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { BRAND_STORAGE_KEYS } from "../config/brand";
 
 export type Theme = "light" | "dark";
 
@@ -10,7 +11,14 @@ export function useTheme() {
 
   useEffect(() => {
     document.documentElement.classList.toggle("dark", theme === "dark");
-    localStorage.setItem("afp-theme", theme);
+    try {
+      localStorage.setItem(BRAND_STORAGE_KEYS.theme, theme);
+      if (localStorage.getItem(BRAND_STORAGE_KEYS.legacyTheme) !== null) {
+        localStorage.removeItem(BRAND_STORAGE_KEYS.legacyTheme);
+      }
+    } catch {
+      // Ignore storage errors in restricted browsing modes.
+    }
   }, [theme]);
 
   return {

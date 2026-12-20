@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" fill="none" role="img" aria-label="Grey Matter icon">
+  <style>
+    .gm-mark { fill: #1C201E; }
+    .gm-accent { fill: #3F6F58; }
+    @media (prefers-color-scheme: dark) {
+      .gm-mark { fill: #F4F5F3; }
+      .gm-accent { fill: #6EA085; }
+    }
+  </style>
+  <defs>
+    <mask id="gm-ic-hm">
+      <rect width="512" height="512" fill="#fff"/>
+      <circle cx="125.3" cy="132.1" r="58" fill="#000"/>
+      <circle cx="386.7" cy="132.1" r="58" fill="#000"/>
+    </mask>
+    <clipPath id="gm-ic-pc">
+      <circle cx="125.3" cy="132.1" r="39"/>
+      <circle cx="386.7" cy="132.1" r="39"/>
+    </clipPath>
+  </defs>
+  <path class="gm-mark" d="M223.3 70.5 C199.1 63.1 163.2 41 129.5 41 C78.9 41 45.2 82.1 45.2 134.8 C45.2 186.4 89.4 211.7 131.6 251.8 C167.5 285.5 174.8 322.4 195.9 341.4 C212.8 356.1 233.9 361.4 256 361.4 C278.1 361.4 299.2 356.1 316.1 341.4 C337.2 322.4 344.5 285.5 380.4 251.8 C422.6 211.7 466.8 186.4 466.8 134.8 C466.8 82.1 433.1 41 382.5 41 C348.8 41 312.9 63.1 288.7 70.5 L288.7 182.2 L256 207.5 L223.3 182.2 Z" mask="url(#gm-ic-hm)"/>
+  <path class="gm-accent" d="M236 72.6 Q256 74.7 276 72.6 L276 176.9 L256 192.8 L236 176.9 Z"/>
+  <path class="gm-mark" d="M186.4 349.8 C205.4 365.6 225.4 374.1 245.5 376.2 L245.5 471 L130.6 402.5 L178 377.2 Z"/>
+  <path class="gm-mark" d="M325.6 349.8 C306.6 365.6 286.6 374.1 266.5 376.2 L266.5 471 L381.4 402.5 L334 377.2 Z"/>
+  <g class="gm-mark" clip-path="url(#gm-ic-pc)">
+    <rect x="86.3" y="119" width="78" height="26.4"/>
+    <rect x="347.7" y="119" width="78" height="26.4"/>
+  </g>
+</svg>

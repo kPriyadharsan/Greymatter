@@ -2,7 +2,7 @@
 
 ## No Arbitrary Code Execution
 
-Agent Flow Playground **never** executes user-submitted or model-generated Python, JavaScript, or shell commands. There is no `eval`, `exec`, `subprocess`, or dynamic import in the backend.
+Grey Matter **never** executes user-submitted or model-generated Python, JavaScript, or shell commands. There is no `eval`, `exec`, `subprocess`, or dynamic import in the backend.
 
 ## Sandbox Policy Simulator
 

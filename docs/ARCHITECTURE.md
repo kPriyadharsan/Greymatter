@@ -2,7 +2,7 @@
 
 ## Overview
 
-Agent Flow Playground intentionally separates the UI and API into two independently deployable applications inside one Git repository:
+Grey Matter intentionally separates the UI and API into two independently deployable applications inside one Git repository:
 
 - **`frontend/`** — React 18, Vite 6, TypeScript 5 SPA deployed as static assets.
 - **`backend/`** — Python 3.12, FastAPI, Pydantic v2 stateless API deployed as Vercel Python Functions.

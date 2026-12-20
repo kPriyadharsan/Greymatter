@@ -1,8 +1,12 @@
-# Agent Flow Playground
+# Grey Matter
 
-An interactive educational web application for learning how AI agent orchestration patterns work — built with **React + Vite + TypeScript** on the frontend and **Python 3.12 + FastAPI** on the backend.
+<p>
+  <img src="frontend/public/grey-matter-logo.svg" alt="Grey Matter" width="220" />
+</p>
 
-> **Important:** All workflows use **deterministic demonstration workers** and sample data. No paid LLM APIs, API keys, or databases are required.
+An intelligent AI platform powered by agentic workflows — built with **React + Vite + TypeScript** on the frontend and **Python 3.12 + FastAPI** on the backend.
+
+> **Important:** The current repository implements **deterministic demonstration workers** and sample data for interactive agent orchestration labs and sandbox policy simulation. No paid LLM APIs, API keys, or databases are required.
 
 ## Features
 

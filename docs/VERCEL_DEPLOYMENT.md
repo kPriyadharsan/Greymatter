@@ -1,4 +1,4 @@
-# Vercel Deployment Guide (Two Independent Projects)
+# Grey Matter — Vercel Deployment Guide (Two Independent Projects)
 
 Deploy `frontend/` and `backend/` from the **same Git repository** as **two separate Vercel projects**.
 
@@ -36,6 +36,12 @@ No Uvicorn process management or `vercel.json` builds array is required on Verce
 3. Frontend app: `https://<your-frontend-project>.vercel.app`
    - Confirm header badge shows **API Online**.
    - Run **Sequential**, **Parallel**, **Conditional**, **Loop & Retry**, **Human Approval** (approve & reject), **Combined**, and **Sandbox Simulator**.
+
+## Manual Dashboard Updates (Rebranding)
+
+Changing branding files inside the repository does not automatically rename external services:
+- In **Vercel Project Settings**, update project display names and custom domains manually if desired while keeping **Root Directory** set to `frontend` and `backend` respectively.
+- In **GitHub**, confirm the repository name (`Greymatter`) and social preview image match the new brand.
 
 ## Troubleshooting
 

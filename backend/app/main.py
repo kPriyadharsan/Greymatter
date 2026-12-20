@@ -16,10 +16,10 @@ def create_app() -> FastAPI:
     settings = get_settings()
 
     application = FastAPI(
-        title="Agent Flow Playground API",
+        title="Grey Matter API",
         version=__version__,
         description=(
-            "Educational FastAPI backend demonstrating sequential, parallel, conditional, "
+            "Grey Matter FastAPI backend demonstrating sequential, parallel, conditional, "
             "retry, human-in-the-loop, and combined agent orchestration patterns plus a "
             "declarative sandbox policy simulator."
         ),
