@@ -35,7 +35,7 @@ async def docs_info() -> dict[str, object]:
         "stateless_serverless": True,
         "arbitrary_code_execution": False,
         "description": (
-            "Grey Matter API using deterministic agent orchestration workers. "
+            "Grey Matter — AI Agent Orchestration Playground API using deterministic workers. "
             "No paid LLM keys or databases are required."
         ),
     }

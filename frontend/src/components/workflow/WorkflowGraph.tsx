@@ -8,10 +8,10 @@ export function WorkflowGraph({ steps }: { steps: WorkflowStepResult[] }) {
   return (
     <div className="graph-strip" aria-label="Workflow execution graph">
       {steps.map((step, index) => (
-        <div key={step.step_id} style={{ display: "flex", alignItems: "center", gap: 10 }}>
+        <div key={step.step_id} className="graph-step">
           <div className={`graph-node graph-node-${step.status}`}>
             <strong style={{ fontSize: 13 }}>{step.name}</strong>
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
+            <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
               <WorkerStatusBadge status={step.status} />
               <span className="muted mono" style={{ fontSize: 11 }}>
                 {step.duration_ms}ms

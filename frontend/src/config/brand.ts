@@ -1,8 +1,9 @@
 export const BRAND_NAME = "Grey Matter";
 export const BRAND_SHORT_NAME = "Grey Matter";
+export const BRAND_TITLE = "Grey Matter — AI Agent Orchestration Playground";
 export const BRAND_DESCRIPTION =
-  "An intelligent AI-powered document and knowledge management platform.";
-export const BRAND_TAGLINE = "AI · RAG · Agentic Workflows";
+  "Explore AI agent orchestration, multi-step workflows, tool coordination and sandbox security through interactive demonstrations.";
+export const BRAND_TAGLINE = "Understand how AI agents think, coordinate and execute.";
 
 export const BRAND_STORAGE_KEYS = {
   theme: "grey-matter-theme",

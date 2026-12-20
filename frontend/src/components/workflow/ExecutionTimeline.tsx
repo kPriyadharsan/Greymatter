@@ -34,21 +34,10 @@ export function ExecutionTimeline({ steps }: { steps: WorkflowStepResult[] }) {
               type="button"
               onClick={() => setExpandedId(isOpen ? null : step.step_id)}
               aria-expanded={isOpen}
-              style={{
-                width: "100%",
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "space-between",
-                gap: 12,
-                padding: "12px 14px",
-                background: "transparent",
-                border: "none",
-                color: "var(--text)",
-                textAlign: "left",
-              }}
+              className="timeline-trigger"
             >
               <div style={{ display: "flex", alignItems: "center", gap: 10, minWidth: 0 }}>
-                {isOpen ? <ChevronDown size={16} /> : <ChevronRight size={16} />}
+                {isOpen ? <ChevronDown size={16} style={{ flexShrink: 0 }} /> : <ChevronRight size={16} style={{ flexShrink: 0 }} />}
                 <div style={{ minWidth: 0 }}>
                   <div style={{ fontWeight: 600, fontSize: 14 }}>{step.name}</div>
                   <div className="muted" style={{ fontSize: 12 }}>
@@ -56,7 +45,7 @@ export function ExecutionTimeline({ steps }: { steps: WorkflowStepResult[] }) {
                   </div>
                 </div>
               </div>
-              <div style={{ display: "flex", alignItems: "center", gap: 10, flexShrink: 0 }}>
+              <div className="timeline-meta">
                 <span className="muted mono" style={{ fontSize: 11 }}>
                   {formatTime(step.started_at)} → {formatTime(step.completed_at)} ({step.duration_ms}ms)
                 </span>

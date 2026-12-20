@@ -19,9 +19,10 @@ def create_app() -> FastAPI:
         title="Grey Matter API",
         version=__version__,
         description=(
-            "Grey Matter FastAPI backend demonstrating sequential, parallel, conditional, "
-            "retry, human-in-the-loop, and combined agent orchestration patterns plus a "
-            "declarative sandbox policy simulator."
+            "Grey Matter — AI Agent Orchestration Playground API. Explore AI agent orchestration, "
+            "multi-step workflows, tool coordination and sandbox security through interactive "
+            "deterministic demonstrations (sequential, parallel, conditional, retry, "
+            "human-in-the-loop, and combined workflows plus a declarative sandbox simulator)."
         ),
         openapi_url="/openapi.json",
         docs_url="/docs",

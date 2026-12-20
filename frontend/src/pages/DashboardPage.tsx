@@ -1,7 +1,7 @@
 import { ArrowRight, CheckCircle2, RotateCcw, ShieldCheck } from "lucide-react";
 import { Link } from "react-router-dom";
 import { BrandIcon } from "../components/brand/BrandLogo";
-import { BRAND_NAME } from "../config/brand";
+import { BRAND_DESCRIPTION, BRAND_NAME, BRAND_TAGLINE } from "../config/brand";
 import { WorkerStatusBadge } from "../components/workflow/WorkerStatusBadge";
 import type { LocalRunRecord, WorkflowCatalogItem, WorkflowId } from "../types/api";
 
@@ -29,11 +29,16 @@ export function DashboardPage({
       <section>
         <div style={{ display: "flex", alignItems: "center", gap: 14, marginBottom: 4 }}>
           <BrandIcon size={44} decorative />
-          <h1 className="hero-title">{BRAND_NAME}</h1>
+          <div style={{ minWidth: 0 }}>
+            <h1 className="hero-title">{BRAND_NAME}</h1>
+            <p className="muted" style={{ margin: "2px 0 0", fontSize: 13, fontWeight: 500 }}>
+              {BRAND_TAGLINE}
+            </p>
+          </div>
         </div>
         <p className="subtitle">
-          Explore AI agent orchestration through six hands-on, deterministic labs and a declarative
-          sandbox policy simulator. Runs completely free with no API keys or database.
+          {BRAND_DESCRIPTION} Six deterministic labs and a declarative sandbox policy simulator —
+          runs free with no API keys or database.
         </p>
         <div style={{ display: "flex", flexWrap: "wrap", gap: 10, marginTop: 18 }}>
           <Link to="/playground/sequential" className="btn btn-primary">

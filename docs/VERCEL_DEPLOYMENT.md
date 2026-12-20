@@ -1,6 +1,6 @@
 # Grey Matter — Vercel Deployment Guide (Two Independent Projects)
 
-Deploy `frontend/` and `backend/` from the **same Git repository** as **two separate Vercel projects**.
+Deploy the **Grey Matter — AI Agent Orchestration Playground** `frontend/` and `backend/` apps from the **same Git repository** as **two separate Vercel projects**.
 
 ## Project 1 — Backend (FastAPI / Python Runtime)
 

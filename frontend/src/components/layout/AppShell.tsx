@@ -105,7 +105,7 @@ export function AppShell({ theme, onToggleTheme, health, healthError, children }
             >
               <Menu size={16} />
             </button>
-            <span className="muted" style={{ fontSize: 13 }}>
+            <span className="muted topbar-tagline">
               Educational Demo · No API Keys Required
             </span>
           </div>

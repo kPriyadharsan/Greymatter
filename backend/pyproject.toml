@@ -1,7 +1,7 @@
 [project]
 name = "grey-matter-backend"
 version = "1.0.0"
-description = "Grey Matter FastAPI backend — AI agent orchestration patterns and declarative sandbox policy simulator."
+description = "Grey Matter — AI Agent Orchestration Playground FastAPI backend with deterministic orchestration patterns and a declarative sandbox policy simulator."
 requires-python = ">=3.12,<3.13"
 dependencies = [
     "fastapi>=0.115.0,<1.0.0",

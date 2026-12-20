@@ -1,12 +1,14 @@
-# Grey Matter
+# Grey Matter — AI Agent Orchestration Playground
 
 <p>
   <img src="frontend/public/grey-matter-logo.svg" alt="Grey Matter" width="220" />
 </p>
 
-An intelligent AI platform powered by agentic workflows — built with **React + Vite + TypeScript** on the frontend and **Python 3.12 + FastAPI** on the backend.
+**Understand how AI agents think, coordinate and execute.**
 
-> **Important:** The current repository implements **deterministic demonstration workers** and sample data for interactive agent orchestration labs and sandbox policy simulation. No paid LLM APIs, API keys, or databases are required.
+Explore AI agent orchestration, multi-step workflows, tool coordination and sandbox security through interactive demonstrations — built with **React + Vite + TypeScript** on the frontend and **Python 3.12 + FastAPI** on the backend.
+
+> **Important:** All workflows use **deterministic demonstration workers** and sample data for learning and experimentation. No paid LLM APIs, API keys, or databases are required.
 
 ## Features
 

@@ -1,6 +1,6 @@
 {
   "name": "grey-matter-frontend",
-  "description": "Grey Matter — An intelligent AI-powered document and knowledge management platform.",
+  "description": "Grey Matter — AI Agent Orchestration Playground. Explore AI agent orchestration, multi-step workflows, tool coordination and sandbox security through interactive demonstrations.",
   "private": true,
   "version": "1.0.0",
   "type": "module",

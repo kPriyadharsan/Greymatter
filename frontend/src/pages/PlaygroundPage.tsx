@@ -141,7 +141,7 @@ export function PlaygroundPage({ workflows, catalogError, onRunRecorded }: Playg
       {/* Header */}
       <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", gap: 12 }}>
         <div>
-          <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+          <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 10 }}>
             <h1 className="page-title">{meta?.name ?? workflowId} Lab</h1>
             <WorkerStatusBadge status={status} />
           </div>
