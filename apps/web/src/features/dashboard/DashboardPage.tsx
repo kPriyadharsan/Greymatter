@@ -62,7 +62,7 @@ export function DashboardPage() {
       {/* Centered Welcome Hero */}
       <section className="mx-auto max-w-2xl text-center">
         <h1 className="text-[36px] font-semibold leading-[1.1] tracking-[-0.03em] text-[var(--text)] sm:text-[48px]">
-          Welcome to PSYCHOBOS
+          Welcome to Grey Matter
         </h1>
         <p className="mx-auto mt-4 max-w-xl text-[15px] leading-relaxed text-[var(--text-secondary)] sm:text-[16px]">
           Upload a PDF, TXT, or Markdown file, then ask questions and get clear answers based on

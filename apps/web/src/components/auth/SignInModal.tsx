@@ -31,7 +31,7 @@ export function SignInModal() {
   return (
     <Modal
       open={signInModalOpen}
-      title="Sign in to use PSYCHOBOS"
+      title="Sign in to use Grey Matter"
       description="Continue with your Google account to upload documents, search your knowledge base and use the AI Assistant."
       onClose={closeSignInModal}
     >

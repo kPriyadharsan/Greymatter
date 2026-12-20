@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 88" fill="none" role="img" aria-label="Grey Matter">
+  <style>
+    .gm-word { fill: #1C201E; }
+    .gm-tile { fill: #1C201E; }
+    .gm-mark { fill: #F4F5F3; }
+    .gm-accent { fill: #6EA085; }
+    @media (prefers-color-scheme: dark) {
+      .gm-word { fill: #F4F5F3; }
+      .gm-tile { fill: #242A27; }
+    }
+  </style>
+  <defs>
+    <mask id="gm-lg-hm">
+      <rect width="88" height="88" fill="#fff"/>
+      <circle cx="25.2" cy="26.1" r="8.4" fill="#000"/>
+      <circle cx="62.8" cy="26.1" r="8.4" fill="#000"/>
+    </mask>
+    <clipPath id="gm-lg-pc">
+      <circle cx="25.2" cy="26.1" r="5.6"/>
+      <circle cx="62.8" cy="26.1" r="5.6"/>
+    </clipPath>
+  </defs>
+  <rect class="gm-tile" x="4" y="4" width="80" height="80" rx="18"/>
+  <path class="gm-mark" d="M39.3 17.3 C35.8 16.2 30.6 13 25.8 13 C18.5 13 13.6 18.9 13.6 26.5 C13.6 34 20 37.6 26.1 43.4 C31.2 48.3 32.3 53.6 35.3 56.3 C37.8 58.4 40.8 59.2 44 59.2 C47.2 59.2 50.2 58.4 52.7 56.3 C55.7 53.6 56.8 48.3 61.9 43.4 C68 37.6 74.4 34 74.4 26.5 C74.4 18.9 69.5 13 62.2 13 C57.4 13 52.2 16.2 48.7 17.3 L48.7 33.4 L44 37 L39.3 33.4 Z" mask="url(#gm-lg-hm)"/>
+  <path class="gm-accent" d="M41.1 17.6 Q44 17.9 46.9 17.6 L46.9 32.6 L44 34.9 L41.1 32.6 Z"/>
+  <path class="gm-mark" d="M34 57.5 C36.7 59.8 39.6 61 42.5 61.3 L42.5 75 L25.9 65.1 L32.8 61.5 Z"/>
+  <path class="gm-mark" d="M54 57.5 C51.3 59.8 48.4 61 45.5 61.3 L45.5 75 L62.1 65.1 L55.2 61.5 Z"/>
+  <g class="gm-mark" clip-path="url(#gm-lg-pc)">
+    <rect x="19.5" y="24.2" width="11.2" height="3.8"/>
+    <rect x="57.2" y="24.2" width="11.2" height="3.8"/>
+  </g>
+  <text class="gm-word" x="108" y="55" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Inter', 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="34" font-weight="600" letter-spacing="-0.8">Grey Matter</text>
+</svg>

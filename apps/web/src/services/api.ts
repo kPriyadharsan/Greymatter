@@ -122,7 +122,7 @@ async function requestJson<T>(path: string, init?: RequestInit): Promise<T> {
       throw err;
     }
     throw new ApiError(
-      "Unable to reach the PSYCHOBOS API. Verify the backend server is running.",
+      "Unable to reach the Grey Matter API. Verify the backend server is running.",
       0,
       "NETWORK_ERROR",
     );

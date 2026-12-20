@@ -53,7 +53,7 @@ def create_app(
                 service.close()
 
     app = FastAPI(
-        title="PSYCHOBOS RAG API",
+        title="Grey Matter RAG API",
         version=__version__,
         description=(
             "Layered RAG API: FastAPI -> RAG Package -> LangChain -> Zilliz Cloud + Gemini "

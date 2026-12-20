@@ -192,7 +192,7 @@ export function MessageBubble({
       <div className="mb-2.5 flex items-center gap-2">
         <PsychobosLogo size="sm" className="h-6 w-6" />
         <span className="text-[12px] font-semibold tracking-wide text-[var(--text-secondary)]">
-          PSYCHOBOS
+          Grey Matter
         </span>
       </div>
 

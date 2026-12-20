@@ -178,7 +178,7 @@ export function Sidebar({
               collapsed && "lg:hidden",
             )}
           >
-            PSYCHOBOS
+            Grey Matter
           </span>
         </NavLink>
 

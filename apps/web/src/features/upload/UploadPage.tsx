@@ -263,7 +263,7 @@ export function UploadPage({ onMutated }: UploadPageProps) {
       <button
         type="button"
         onClick={() => navigate("/")}
-        className="mb-6 inline-flex items-center gap-1.5 text-[13px] font-medium text-[var(--text-secondary)] transition-colors hover:text-[var(--text)]"
+        className="mb-6 flex w-fit items-center gap-1.5 text-[13px] font-medium text-[var(--text-secondary)] transition-colors hover:text-[var(--text)]"
       >
         <ArrowLeft className="h-3.5 w-3.5" />
         Back to Dashboard

@@ -330,13 +330,13 @@ export function SettingsPage({
 
       {/* App info */}
       <Card className="p-5">
-        <h2 className="text-sm font-semibold text-[var(--text)]">About PSYCHOBOS</h2>
+        <h2 className="text-sm font-semibold text-[var(--text)]">About Grey Matter</h2>
         <div className="mt-3">
-          <Row label="Application" value="PSYCHOBOS Document Intelligence Workspace" />
+          <Row label="Application" value="Grey Matter Document Intelligence Workspace" />
           <Row label="Frontend version" value="0.1.0" mono />
           <Row
             label="Architecture"
-            value="PSYCHOBOS Workspace — Persistent Document Library & AI Retrieval"
+            value="Grey Matter Workspace — Persistent Document Library & AI Retrieval"
           />
           <Row
             label="Authentication"
