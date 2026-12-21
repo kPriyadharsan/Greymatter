@@ -138,6 +138,29 @@ def test_pkce_and_open_redirect_protection() -> None:
     assert sanitize_return_to("/\\evil") == "/"
 
 
+def test_clear_auth_cookies_preserves_secure_and_samesite_flags() -> None:
+    from fastapi import Response
+
+    from greymatter.auth.security import clear_auth_cookies
+
+    prod_settings = Settings(
+        _env_file=None,
+        session_cookie_secure=True,
+        session_cookie_samesite="none",
+    )
+    resp = Response()
+    clear_auth_cookies(resp, prod_settings)
+    headers = [v.lower() for v in resp.headers.getlist("set-cookie")]
+    session_hdr = next(h for h in headers if h.startswith("greymatter_session="))
+    csrf_hdr = next(h for h in headers if h.startswith("greymatter_csrf="))
+    assert "httponly" in session_hdr
+    assert "secure" in session_hdr
+    assert "samesite=none" in session_hdr
+    assert "secure" in csrf_hdr
+    assert "samesite=none" in csrf_hdr
+    assert "httponly" not in csrf_hdr
+
+
 async def test_oauth_callback_state_replay_expiry_and_cancel(
     test_settings: Settings,
     rag_service: RAGService,
@@ -363,7 +386,18 @@ async def test_multi_tenant_isolation_user_a_vs_user_b(
         with pytest.raises(VectorStoreError, match="without a verified owner user_id"):
             rag_service._store.similarity_search_with_score("test", user_id="", k=2)
 
-        # 7. Logout revokes session
-        assert client_a.post("/api/v1/auth/logout").status_code == 200
+        # 7. Logout revokes session and clears cookies with matching security attributes
+        logout_resp = client_a.post("/api/v1/auth/logout")
+        assert logout_resp.status_code == 200
+        set_cookies = [v.lower() for v in logout_resp.headers.get_list("set-cookie")]
+        session_clear = next(
+            c for c in set_cookies if c.startswith(f"{test_settings.session_cookie_name.lower()}=")
+        )
+        csrf_clear = next(
+            c for c in set_cookies if c.startswith(f"{test_settings.csrf_cookie_name.lower()}=")
+        )
+        assert "httponly" in session_clear
+        assert f"samesite={test_settings.session_cookie_samesite.lower()}" in session_clear
+        assert f"samesite={test_settings.session_cookie_samesite.lower()}" in csrf_clear
         assert client_a.get("/api/v1/documents").status_code == 401
         assert user_a.id != user_b.id

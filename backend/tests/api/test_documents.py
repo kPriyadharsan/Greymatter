@@ -58,10 +58,50 @@ def test_upload_unsupported_type_returns_415(api_client: TestClient) -> None:
 
 
 def test_upload_too_large_returns_413(api_client: TestClient) -> None:
-    oversized = b"x" * (1024 * 1024 + 10)  # max_upload_mb=1 in test settings
+    oversized = b"x" * (1024 * 1024 + 1)  # max_upload_mb=1 + 1 byte in test settings
     resp = api_client.post(
         "/api/v1/documents",
         files={"file": ("huge.txt", oversized, "text/plain")},
     )
     assert resp.status_code == 413
     assert resp.json()["error"]["code"] == "FILE_TOO_LARGE"
+
+
+def test_upload_exact_max_bytes_passes_size_guard(
+    api_client: TestClient,
+    rag_service,
+    monkeypatch,
+) -> None:
+    """Exactly max_upload_bytes passes the HTTP 413 guard (no silent truncation)."""
+    from datetime import UTC, datetime
+
+    from greymatter.rag.models import IngestionResult
+
+    seen_sizes: list[int] = []
+
+    async def fake_ingest(data: bytes, **_kwargs: object) -> IngestionResult:
+        seen_sizes.append(len(data))
+        return IngestionResult(
+            doc_id="exact-doc",
+            version_id=str(_kwargs.get("version_id", "")),
+            filename="exact.txt",
+            file_type="txt",
+            content_hash="sha256:exact",
+            chunk_count=1,
+            page_count=None,
+            text_bytes=len(data),
+            embedding_bytes=64,
+            embedding_model="fake-embedding",
+            tags=[],
+            status="indexed",
+            ingested_at=datetime.now(UTC),
+        )
+
+    monkeypatch.setattr(rag_service, "aingest_version_bytes", fake_ingest)
+    exact = b"a" * (1024 * 1024)  # exactly 1 MB (max_upload_mb=1)
+    resp = api_client.post(
+        "/api/v1/documents",
+        files={"file": ("exact.txt", exact, "text/plain")},
+    )
+    assert resp.status_code == 201
+    assert seen_sizes == [1024 * 1024]

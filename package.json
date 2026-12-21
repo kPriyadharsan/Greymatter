@@ -11,7 +11,7 @@
     "build:web": "npm --workspace=frontend run build",
     "typecheck:web": "npm --workspace=frontend run typecheck",
     "lint:web": "npm --workspace=frontend run lint",
-    "dev:api": "uv run --project backend uvicorn greymatter.main:app --reload --host 127.0.0.1 --port 8000",
+    "dev:api": "uv run --project backend greymatter serve --host 127.0.0.1 --port 8000 --reload",
     "test:api": "uv run --project backend pytest backend/tests/unit backend/tests/api -v",
     "lint:api": "uv run --project backend ruff check --config backend/pyproject.toml backend"
   }

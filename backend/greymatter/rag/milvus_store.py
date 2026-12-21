@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import json
+import logging
 from collections.abc import Callable
 from datetime import UTC, datetime
 from typing import Any
@@ -22,7 +23,14 @@ from greymatter.rag.exceptions import ConfigurationError, VectorStoreError
 from greymatter.rag.models import DocumentListResult, DocumentSummary, QueryFilters
 from greymatter.rag.quota import QuotaCoordinator
 
+logger = logging.getLogger("greymatter.milvus")
 _VERSION_FILTER_BATCH_SIZE = 100
+
+
+def _sanitized_milvus_error(action: str, exc: Exception) -> VectorStoreError:
+    """Log only exception type internally; return a safe redacted VectorStoreError."""
+    logger.warning("Milvus %s failed (%s)", action, type(exc).__name__)
+    return VectorStoreError(f"Vector store error while {action}.")
 
 _OUTPUT_FIELDS = [
     "id",
@@ -295,9 +303,7 @@ class MilvusStore:
         except (VectorStoreError, ConfigurationError):
             raise
         except Exception as exc:
-            raise VectorStoreError(
-                f"Failed to verify Milvus collection '{self.collection_name}': {exc}"
-            ) from exc
+            raise _sanitized_milvus_error("verifying collection schema", exc) from exc
 
     def _build_rows(
         self,
@@ -355,7 +361,7 @@ class MilvusStore:
             client.upsert(collection_name=self.collection_name, data=rows)
             return ids
         except Exception as exc:
-            raise VectorStoreError(f"Failed to upsert chunks into Milvus: {exc}") from exc
+            raise _sanitized_milvus_error("upserting document chunks", exc) from exc
 
     async def aadd_documents(
         self,
@@ -389,7 +395,7 @@ class MilvusStore:
             )
             return ids
         except Exception as exc:
-            raise VectorStoreError(f"Failed to upsert chunks into Milvus: {exc}") from exc
+            raise _sanitized_milvus_error("upserting document chunks", exc) from exc
 
     def similarity_search_with_score(
         self,
@@ -478,7 +484,7 @@ class MilvusStore:
                     doc = Document(page_content=str(entity.get("text", "")), metadata=metadata)
                     results.append((doc, score))
         except Exception as exc:
-            raise VectorStoreError(f"Milvus similarity search failed: {exc}") from exc
+            raise _sanitized_milvus_error("running similarity search", exc) from exc
 
         results.sort(key=lambda item: item[1], reverse=True)
         return results[:k]
@@ -492,7 +498,7 @@ class MilvusStore:
             stats = client.get_collection_stats(collection_name=self.collection_name)
             return int(stats.get("row_count", 0))
         except Exception as exc:
-            raise VectorStoreError(f"Failed to read Milvus collection stats: {exc}") from exc
+            raise _sanitized_milvus_error("reading collection stats", exc) from exc
 
     def get_document(self, doc_id: str, *, user_id: str | None = None) -> DocumentSummary | None:
         """Aggregate chunk metadata for a single document ID (scoped if user_id set)."""
@@ -507,7 +513,7 @@ class MilvusStore:
                 limit=16384,
             )
         except Exception as exc:
-            raise VectorStoreError(f"Failed to query document '{doc_id}' in Milvus: {exc}") from exc
+            raise _sanitized_milvus_error("querying document metadata", exc) from exc
 
         if not rows:
             return None
@@ -545,7 +551,7 @@ class MilvusStore:
                 limit=16384,
             )
         except Exception as exc:
-            raise VectorStoreError(f"Failed to list documents from Milvus: {exc}") from exc
+            raise _sanitized_milvus_error("listing documents", exc) from exc
 
         docs_map: dict[str, DocumentSummary] = {}
         for row in rows:
@@ -602,9 +608,7 @@ class MilvusStore:
             client.delete(collection_name=self.collection_name, ids=stale_ids)
             return len(stale_ids)
         except Exception as exc:
-            raise VectorStoreError(
-                f"Failed to delete stale chunks for document '{doc_id}' in Milvus: {exc}"
-            ) from exc
+            raise _sanitized_milvus_error("deleting stale chunks", exc) from exc
 
     def delete_version_vectors(
         self,
@@ -630,9 +634,7 @@ class MilvusStore:
             client.delete(collection_name=self.collection_name, filter=flt)
             return len(rows)
         except Exception as exc:
-            raise VectorStoreError(
-                f"Failed to delete version '{version_id}' vectors for '{doc_id}': {exc}"
-            ) from exc
+            raise _sanitized_milvus_error("deleting version vectors", exc) from exc
 
     def delete_document(self, doc_id: str, *, user_id: str | None = None) -> int:
         """Delete all chunks belonging to ``doc_id`` (and ``user_id`` when provided)."""
@@ -652,9 +654,7 @@ class MilvusStore:
             client.delete(collection_name=self.collection_name, filter=flt)
             return len(rows)
         except Exception as exc:
-            raise VectorStoreError(
-                f"Failed to delete document '{doc_id}' in Milvus: {exc}"
-            ) from exc
+            raise _sanitized_milvus_error("deleting document vectors", exc) from exc
 
     def count_and_claim_legacy_vectors(
         self,
@@ -734,9 +734,7 @@ class MilvusStore:
                 offset += len(rows)
             return list(docs_map.values())
         except Exception as exc:
-            raise VectorStoreError(
-                f"Failed to scan Milvus metadata for backfill: {exc}"
-            ) from exc
+            raise _sanitized_milvus_error("scanning metadata for backfill", exc) from exc
 
     def close(self) -> None:
         """Close the underlying MilvusClient cleanly."""

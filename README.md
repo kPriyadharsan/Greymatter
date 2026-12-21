@@ -65,13 +65,14 @@ uv run --project backend alembic -c backend/alembic.ini heads
 
 ```powershell
 # Terminal 1 — FastAPI (http://127.0.0.1:8000, docs at /docs)
-uv run --project backend uvicorn greymatter.main:app --reload --host 127.0.0.1 --port 8000
+uv run --project backend greymatter serve --host 127.0.0.1 --port 8000 --reload
 
 # Terminal 2 — React + Vite (http://localhost:5173)
 npm run dev:web
 ```
 
-> **Windows note:** Async Psycopg 3 requires `asyncio.SelectorEventLoop` on Windows. Use `./scripts/dev.ps1` or run `uvicorn` inside `asyncio.Runner(loop_factory=asyncio.SelectorEventLoop)`. Linux and Vercel are unaffected.
+> **Windows note:** Async Psycopg 3 requires `asyncio.SelectorEventLoop` on Windows. `greymatter serve` configures this automatically on `win32` (and uses `auto` on Linux/macOS/Vercel). If invoking `uvicorn` directly on Windows, pass `--loop asyncio:SelectorEventLoop`:
+> `uv run uvicorn greymatter.main:app --host 127.0.0.1 --port 8000 --loop asyncio:SelectorEventLoop`
 
 ### 5. CLI commands
 

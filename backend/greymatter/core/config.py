@@ -7,7 +7,7 @@ from pathlib import Path
 from typing import Literal
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
-from pydantic import Field, field_validator
+from pydantic import Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 _BACKEND_ROOT = Path(__file__).resolve().parents[2]
@@ -130,6 +130,22 @@ class Settings(BaseSettings):
         if chunk_size is not None and value >= chunk_size:
             raise ValueError("chunk_overlap must be smaller than chunk_size")
         return value
+
+    @model_validator(mode="after")
+    def _validate_cookie_security(self) -> Settings:
+        if self.session_cookie_samesite == "none" and not self.session_cookie_secure:
+            raise ValueError(
+                "SESSION_COOKIE_SECURE must be true when SESSION_COOKIE_SAMESITE=none."
+            )
+        frontend = urlsplit(self.auth_frontend_url.strip())
+        host = (frontend.hostname or "").lower()
+        is_local = host in {"localhost", "127.0.0.1", "::1"}
+        if frontend.scheme == "https" and not is_local and not self.session_cookie_secure:
+            raise ValueError(
+                "SESSION_COOKIE_SECURE must be true when AUTH_FRONTEND_URL uses a non-local "
+                "https:// origin."
+            )
+        return self
 
     @property
     def max_upload_bytes(self) -> int:

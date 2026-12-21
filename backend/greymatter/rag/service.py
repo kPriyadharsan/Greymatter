@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import logging
 import time
 from collections.abc import Callable, Iterator
 from datetime import UTC, datetime
@@ -42,6 +43,8 @@ from greymatter.rag.models import (
 from greymatter.rag.prompts import RAG_PROMPT, format_context, sanitize_question
 from greymatter.rag.providers import build_chat_model, build_embeddings
 from greymatter.rag.quota import QuotaCoordinator
+
+logger = logging.getLogger("greymatter.rag")
 
 
 def _extract_text(content: Any) -> str:
@@ -548,7 +551,11 @@ class RAGService:
         try:
             response = llm.invoke(messages)
         except Exception as exc:
-            raise GenerationError(f"Gemini generation failed: {exc}") from exc
+            # Never expose raw provider SDK exception text (may contain tokens/URLs).
+            logger.warning("Gemini generation failed (%s)", type(exc).__name__)
+            raise GenerationError(
+                "Gemini generation failed. Please try again shortly."
+            ) from exc
 
         answer = _extract_text(response.content)
         annotated_sources, validation = validate_citations(answer, raw_citations)
@@ -641,9 +648,13 @@ class RAGService:
                     full_answer_parts.append(delta)
                     yield "token", {"text": delta}
         except Exception as exc:
+            logger.warning("Gemini streaming failed (%s)", type(exc).__name__)
             yield (
                 "error",
-                {"code": "GENERATION_ERROR", "message": f"Gemini streaming failed: {exc}"},
+                {
+                    "code": "GENERATION_ERROR",
+                    "message": "Gemini streaming failed. Please try again shortly.",
+                },
             )
             return
 

@@ -64,3 +64,44 @@ def test_cors_wildcard_disables_credentials(
             },
         )
         assert resp.headers.get("access-control-allow-credentials") != "true"
+
+
+async def test_health_runs_rag_health_off_event_loop(
+    rag_service: RAGService,
+    test_db: DatabaseManager,
+    monkeypatch,
+) -> None:
+    """Slow synchronous rag.health() must not stall unrelated asyncio tasks."""
+    import asyncio
+    import time
+
+    from greymatter.api.routes.health import health_check
+
+    real_health = rag_service.health
+    started = asyncio.Event()
+    loop = asyncio.get_running_loop()
+
+    def slow_health():
+        loop.call_soon_threadsafe(started.set)
+        time.sleep(0.15)
+        return real_health()
+
+    monkeypatch.setattr(rag_service, "health", slow_health)
+
+    from fastapi import Response
+
+    async def fast_task() -> bool:
+        await started.wait()
+        await asyncio.sleep(0.02)
+        return True
+
+    t0 = time.perf_counter()
+    health_task = asyncio.create_task(
+        health_check(Response(), rag=rag_service, db=test_db, user=None)
+    )
+    fast_done = await fast_task()
+    elapsed_fast = time.perf_counter() - t0
+    assert fast_done is True
+    assert elapsed_fast < 0.14  # finished while slow_health was still sleeping
+    result = await health_task
+    assert result.status == "ok"

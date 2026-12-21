@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import asyncio
 import json
-from collections.abc import AsyncIterator
+import logging
+import threading
+from collections.abc import AsyncIterator, Callable, Iterator
 from typing import Any
 
 from fastapi import APIRouter, Depends
@@ -39,6 +41,54 @@ from greymatter.rag.quota import (
 )
 
 router = APIRouter(prefix="/api/v1/query", tags=["query"])
+logger = logging.getLogger("greymatter.query")
+
+_SSE_HEADERS = {
+    "Cache-Control": "no-cache, no-transform",
+    "X-Accel-Buffering": "no",
+}
+_STREAM_DONE = object()
+
+
+async def _iterate_sync_stream(
+    factory: Callable[[], Iterator[tuple[str, Any]]],
+) -> AsyncIterator[tuple[str, Any]]:
+    """Run a synchronous generator on a worker thread and yield items incrementally."""
+    loop = asyncio.get_running_loop()
+    queue: asyncio.Queue[object] = asyncio.Queue()
+    stop_event = threading.Event()
+
+    def _produce() -> None:
+        iterator: Iterator[tuple[str, Any]] | None = None
+        try:
+            iterator = factory()
+            for item in iterator:
+                if stop_event.is_set():
+                    break
+                loop.call_soon_threadsafe(queue.put_nowait, ("item", item))
+        except Exception as exc:
+            if not stop_event.is_set():
+                loop.call_soon_threadsafe(queue.put_nowait, ("error", exc))
+        finally:
+            close_fn = getattr(iterator, "close", None)
+            if callable(close_fn):
+                close_fn()
+            loop.call_soon_threadsafe(queue.put_nowait, _STREAM_DONE)
+
+    worker = loop.run_in_executor(None, _produce)
+    try:
+        while True:
+            entry = await queue.get()
+            if entry is _STREAM_DONE:
+                break
+            kind, value = entry  # type: ignore[misc]
+            if kind == "error":
+                raise value  # type: ignore[misc]
+            yield value  # type: ignore[misc]
+    finally:
+        stop_event.set()
+        if not worker.done():
+            await asyncio.shield(worker)
 
 
 def _to_domain_filters(payload: QueryRequest) -> QueryFilters | None:
@@ -209,10 +259,7 @@ async def stream_query_rag(
         return StreamingResponse(
             quota_error_stream(),
             media_type="text/event-stream",
-            headers={
-                "Cache-Control": "no-cache",
-                "X-Accel-Buffering": "no",
-            },
+            headers=_SSE_HEADERS,
         )
 
     if conv_id is not None:
@@ -252,16 +299,18 @@ async def stream_query_rag(
         err_message: str | None = None
 
         try:
-            for event_name, event_data in rag.stream_query(
-                payload.question,
-                user_id=str(user.id),
-                top_k=payload.top_k,
-                score_threshold=payload.score_threshold,
-                filters=_to_domain_filters(payload),
-                include_snippets=payload.include_snippets,
-                active_version_ids=retrieval_ctx.active_version_ids,
-                active_version_by_doc=retrieval_ctx.active_version_by_doc,
-                doc_metadata=retrieval_ctx.doc_metadata,
+            async for event_name, event_data in _iterate_sync_stream(
+                lambda: rag.stream_query(
+                    payload.question,
+                    user_id=str(user.id),
+                    top_k=payload.top_k,
+                    score_threshold=payload.score_threshold,
+                    filters=_to_domain_filters(payload),
+                    include_snippets=payload.include_snippets,
+                    active_version_ids=retrieval_ctx.active_version_ids,
+                    active_version_by_doc=retrieval_ctx.active_version_by_doc,
+                    doc_metadata=retrieval_ctx.doc_metadata,
+                )
             ):
                 if event_name == "sources" and isinstance(event_data, list):
                     raw_sources = event_data
@@ -287,6 +336,11 @@ async def stream_query_rag(
             failed = True
             err_message = exc.message
             yield _format_sse("error", {"code": exc.code, "message": exc.message})
+        except Exception as exc:
+            failed = True
+            err_message = "An unexpected error occurred while generating the answer."
+            logger.warning("Unexpected SSE streaming error (%s)", type(exc).__name__)
+            yield _format_sse("error", {"code": "GENERATION_ERROR", "message": err_message})
         finally:
             if conv_id is not None:
                 answer_text = "".join(accumulated)
@@ -323,8 +377,5 @@ async def stream_query_rag(
     return StreamingResponse(
         event_stream(),
         media_type="text/event-stream",
-        headers={
-            "Cache-Control": "no-cache",
-            "X-Accel-Buffering": "no",
-        },
+        headers=_SSE_HEADERS,
     )

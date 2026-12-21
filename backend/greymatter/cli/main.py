@@ -283,7 +283,12 @@ def serve(
     port: int = typer.Option(8000, "--port"),
     reload: bool = typer.Option(False, "--reload"),
 ) -> None:
-    """Start the FastAPI server with uvicorn."""
-    if sys.platform == "win32":
-        asyncio.set_event_loop_policy(asyncio.WindowsSelectorEventLoopPolicy())
-    uvicorn.run("greymatter.main:app", host=host, port=port, reload=reload)
+    """Start the FastAPI server with uvicorn (uses SelectorEventLoop on Windows)."""
+    loop_option = "asyncio:SelectorEventLoop" if sys.platform == "win32" else "auto"
+    uvicorn.run(
+        "greymatter.main:app",
+        host=host,
+        port=port,
+        reload=reload,
+        loop=loop_option,  # type: ignore[arg-type]
+    )

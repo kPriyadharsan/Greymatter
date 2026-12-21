@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from typing import Any
@@ -18,6 +19,7 @@ from sqlalchemy.ext.asyncio import (
 from greymatter.core.config import Settings, is_configured_value, normalize_postgres_url
 from greymatter.rag.exceptions import DatabaseError
 
+logger = logging.getLogger("greymatter.db")
 _REQUIRED_TABLES = ("documents", "document_versions", "conversations", "messages")
 
 
@@ -28,6 +30,12 @@ def classify_db_error(exc: Exception) -> DatabaseError:
         return DatabaseError(
             "Database constraint violation.",
             code="CONSTRAINT_VIOLATION",
+        )
+    if "proactoreventloop" in raw:
+        return DatabaseError(
+            "PostgreSQL async driver requires SelectorEventLoop on Windows. "
+            "Launch with 'greymatter serve' or pass '--loop asyncio:SelectorEventLoop' to uvicorn.",
+            code="DATABASE_EVENT_LOOP_UNSUPPORTED",
         )
     if isinstance(exc, ProgrammingError) and (
         "does not exist" in raw or "undefinedtable" in raw or "no such table" in raw
@@ -174,6 +182,12 @@ class DatabaseManager:
             }
         except Exception as exc:
             classified = classify_db_error(exc)
+            # Log only exception type and safe classification code (never raw URL/credentials).
+            logger.warning(
+                "Database health check failed (%s: %s)",
+                type(exc).__name__,
+                classified.code,
+            )
             return {
                 "provider": "PostgreSQL",
                 "ready": False,

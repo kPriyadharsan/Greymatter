@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import asyncio
+
 from fastapi import APIRouter, Depends, Response, status
 
 from greymatter.api.deps import get_db_manager, get_optional_user, get_rag_service
@@ -26,7 +28,7 @@ async def health_check(
     user: UserRecord | None = Depends(get_optional_user),
 ) -> HealthResponse:
     """Report liveness publicly; include detailed diagnostics only when signed in."""
-    info = rag.health()
+    info = await asyncio.to_thread(rag.health)
     db_info = await db.check_health()
     db_healthy = bool(db_info["ready"] and db_info["migrations_ready"])
     overall_ok = bool(info.ready and db_healthy)
