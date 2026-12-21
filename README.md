@@ -1,114 +1,111 @@
-# Grey Matter — AI Document Library & RAG Workspace
+# Grey Matter
 
-Document intelligence and Retrieval-Augmented Generation (RAG) monorepo — **Your knowledge, intelligently connected.** *(Zilliz collection `psychobos_documents` preserved for live vector compatibility.)*
+**Your knowledge, intelligently connected.**
 
-```text
-React + Vite (frontend/)  -->  FastAPI (backend/greymatter/)  -->  LangChain  -->  Zilliz Cloud + Gemini
+Grey Matter is an AI-powered document intelligence platform that helps you organize, search, and understand your documents through retrieval-augmented generation (RAG).
+
+---
+
+## Features
+
+- Private digital document library with owner-scoped isolation
+- PDF, TXT, and Markdown document ingestion
+- Semantic search and retrieval-augmented generation
+- AI-generated answers grounded in uploaded documents
+- Source citations for answer verification
+- Document versioning and version history
+- Persistent conversation history
+- Google OAuth 2.0 authentication (PKCE) with session and CSRF protection
+- Streaming AI responses over Server-Sent Events (SSE)
+
+## Architecture
+
+```mermaid
+flowchart LR
+    Browser["Browser"] --> Frontend["React Frontend<br/>(frontend/)"]
+    Frontend --> Backend["FastAPI Backend<br/>(backend/)"]
+    Backend --> Gemini["Google Gemini"]
+    Backend --> Neon["Neon PostgreSQL<br/>(data & auth)"]
+    Backend --> Zilliz["Zilliz Cloud / Milvus<br/>(vector search)"]
 ```
 
-## Monorepo Layout
+## Technology Stack
+
+- **Frontend:** React 19, TypeScript, Vite, Tailwind CSS v4
+- **Backend:** Python 3.12, FastAPI, SQLAlchemy, Psycopg 3, Alembic
+- **AI & Retrieval:** Google Gemini, LangChain, Zilliz Cloud / Milvus
+- **Data & Auth:** Neon PostgreSQL, Google OAuth 2.0
+- **Deployment:** Vercel (separate frontend and backend projects)
+
+## Project Structure
 
 ```text
 Greymatter/
-├── frontend/             # React 19 + Vite + TypeScript + Tailwind CSS frontend (@greymatter/web)
-├── backend/              # FastAPI backend, greymatter package, Alembic migrations, CLI, tests
-│   ├── api/index.py      # ASGI export wrapper (greymatter.main:app)
-│   ├── greymatter/       # Core FastAPI app, RAG pipeline, DB models/repos, auth, CLI
-│   ├── migrations/       # Alembic migrations (0001–0004)
-│   ├── tests/            # Unit, API, and live integration tests
-│   ├── alembic.ini       # Alembic config (uses %(here)s/migrations)
-│   ├── pyproject.toml    # uv project config (Python 3.12, [tool.vercel] entrypoint)
-│   ├── uv.lock           # Locked Python dependencies
-│   ├── .python-version   # Python 3.12 pin
-│   └── vercel.json       # Backend Vercel config
+├── frontend/       # React application
+├── backend/        # FastAPI application
 ├── packages/
-│   └── shared/           # Reserved for shared OpenAPI/TypeScript contracts
-├── docs/                 # Architecture, API, auth, and ADRs
-├── scripts/              # Local dev helper scripts
-├── package.json          # Root npm workspace (frontend, packages/*)
-├── package-lock.json     # Root npm lockfile
-├── .env.example          # Canonical backend env template (copy to .env)
-└── vercel.json           # Root Vercel SPA fallback config (frontend/)
+│   └── shared/     # Shared code
+├── docs/           # Project documentation
+├── scripts/        # Development scripts
+├── package.json
+└── README.md
 ```
 
 ## Local Development
 
 ### Prerequisites
-- Python **3.12** and `uv`
-- Node.js 20+ and `npm`
-- A **Zilliz Cloud** cluster (public endpoint URI + API token; collection `psychobos_documents`)
-- A **Google AI Studio** Gemini API key + active chat model ID
-- A **Neon PostgreSQL** database (`DATABASE_URL` pooled + `DATABASE_URL_DIRECT` direct)
+
+- Node.js and npm
+- Python 3.12
+- [uv](https://docs.astral.sh/uv/)
+- Configured environment variables (Neon PostgreSQL, Zilliz Cloud, Google Gemini, and Google OAuth)
 
 ### 1. Install dependencies
 
 ```powershell
-uv sync --frozen --project backend --python 3.12
+git clone https://github.com/kPriyadharsan/Greymatter.git
+cd Greymatter
+
 npm ci
+uv sync --project backend
 ```
 
-### 2. Configure environment
+### 2. Configure environment variables
 
-- **Backend:** Root `.env` (copied from `.env.example`) holds `GOOGLE_API_KEY`, `GEMINI_CHAT_MODEL`, `GEMINI_EMBEDDING_MODEL`, `GEMINI_EMBEDDING_DIM`, `ZILLIZ_CLOUD_URI`, `ZILLIZ_CLOUD_TOKEN`, `MILVUS_COLLECTION_NAME=psychobos_documents` *(preserved for live 445-vector compatibility)*, `DATABASE_URL`, `DATABASE_URL_DIRECT`, Google OAuth credentials, and `SESSION_COOKIE_NAME=greymatter_session` / `CSRF_COOKIE_NAME=greymatter_csrf`.
-- **Frontend:** `frontend/.env` (copied from `frontend/.env.example`) holds public `VITE_API_BASE_URL` (leave blank locally to use the Vite dev proxy) and `VITE_DEV_PROXY_TARGET=http://127.0.0.1:8000`.
+Copy the example templates and fill in your credentials locally (do not commit real `.env` files):
 
-### 3. Check database migrations (Neon PostgreSQL)
+- Root `.env` from [`.env.example`](.env.example) — backend, database, vector store, Gemini, and OAuth settings
+- `frontend/.env` from [`frontend/.env.example`](frontend/.env.example) — public frontend settings (leave `VITE_API_BASE_URL` empty locally to use the Vite dev proxy)
+
+### 3. Run the application
+
+Start the backend:
 
 ```powershell
-uv run --project backend alembic -c backend/alembic.ini current
-uv run --project backend alembic -c backend/alembic.ini heads
+uv run --project backend greymatter serve --host 127.0.0.1 --port 8000
 ```
 
-*(Only run `upgrade head` when intentionally applying pending migrations.)*
+> On Windows, `greymatter serve` automatically configures `asyncio.SelectorEventLoop` for async Psycopg 3.
 
-### 4. Run backend & frontend
+In a separate terminal, start the frontend:
 
 ```powershell
-# Terminal 1 — FastAPI (http://127.0.0.1:8000, docs at /docs)
-uv run --project backend greymatter serve --host 127.0.0.1 --port 8000 --reload
-
-# Terminal 2 — React + Vite (http://localhost:5173)
-npm run dev:web
+cd frontend
+npm run dev
 ```
 
-> **Windows note:** Async Psycopg 3 requires `asyncio.SelectorEventLoop` on Windows. `greymatter serve` configures this automatically on `win32` (and uses `auto` on Linux/macOS/Vercel). If invoking `uvicorn` directly on Windows, pass `--loop asyncio:SelectorEventLoop`:
-> `uv run uvicorn greymatter.main:app --host 127.0.0.1 --port 8000 --loop asyncio:SelectorEventLoop`
+- **Local application:** `http://localhost:5173`
+- **Backend health check:** `http://127.0.0.1:8000/health`
 
-### 5. CLI commands
+## Documentation
 
-```powershell
-uv run --project backend greymatter ingest ./docs --tag onboarding
-uv run --project backend greymatter query "How does ingestion work?" --top-k 5
-uv run --project backend greymatter docs list
-uv run --project backend greymatter docs delete <doc_id>
-```
-
-## Verification Commands
-
-```powershell
-# Backend offline tests & linting (uses FakeMilvusClient, zero cloud calls)
-uv run --project backend ruff check backend
-uv run --project backend pytest backend/tests/unit backend/tests/api -v
-
-# Live Zilliz Cloud + Gemini integration tests (requires real values in .env)
-uv run --project backend pytest backend/tests/integration/test_live_zilliz.py -v -rs
-
-# Frontend
-npm run typecheck:web
-npm run lint:web
-npm run build:web
-```
-
-## Vercel Deployment (Two Independent Projects)
-
-See [ADR 0002: Vercel deployment strategy](docs/decisions/0002-vercel-deployment.md) for configuring `Grey Matter Frontend` (`Root Directory: frontend`) and `Grey Matter Backend` (`Root Directory: backend`, `[tool.vercel] entrypoint = "greymatter.main:app"`).
-
-## Docs
-
+- [Vercel deployment guide](docs/deployment/VERCEL_DEPLOYMENT.md)
 - [Architecture overview](docs/architecture/overview.md)
-- [REST API contract](docs/api/endpoints.md)
-- [ADR 0001: Monorepo structure](docs/decisions/0001-monorepo-structure.md)
+- [API endpoints](docs/api/endpoints.md)
+- [Google OAuth setup](docs/auth/google-oauth-setup.md)
+- [Quota management](docs/architecture/quota-management.md)
 - [ADR 0002: Vercel deployment strategy](docs/decisions/0002-vercel-deployment.md)
-- [ADR 0003: Document identity & multi-tenancy](docs/decisions/0003-document-identity-multitenancy.md)
-- [ADR 0004: Zilliz-only vector storage](docs/decisions/0004-zilliz-only-storage.md)
-- [ADR 0005: Neon PostgreSQL persistence](docs/decisions/0005-neon-postgresql-persistence.md)
+
+## Status
+
+Active development — deployment preparation in progress.
