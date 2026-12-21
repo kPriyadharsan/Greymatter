@@ -1,7 +1,7 @@
 {
   "name": "Grey Matter",
   "short_name": "Grey Matter",
-  "description": "Explore AI agent orchestration, multi-step workflows, tool coordination and sandbox security through interactive demonstrations.",
+  "description": "Grey Matter — AI-powered document intelligence and private digital library.",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#0f1211",

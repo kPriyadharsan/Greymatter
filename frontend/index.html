@@ -3,53 +3,45 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Grey Matter — AI Agent Orchestration Playground</title>
+    <title>Grey Matter — Your AI Document Library</title>
     <meta
       name="description"
-      content="Explore AI agent orchestration, multi-step workflows, tool coordination and sandbox security through interactive demonstrations."
+      content="Grey Matter — AI-powered document intelligence and private digital library."
     />
     <meta name="application-name" content="Grey Matter" />
-    <meta name="theme-color" content="#f7f7f5" media="(prefers-color-scheme: light)" />
-    <meta name="theme-color" content="#0f1211" media="(prefers-color-scheme: dark)" />
-
-    <!-- Open Graph -->
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content="Grey Matter" />
-    <meta property="og:title" content="Grey Matter — AI Agent Orchestration Playground" />
+    <meta property="og:title" content="Grey Matter — Your AI Document Library" />
     <meta
       property="og:description"
-      content="Explore AI agent orchestration, multi-step workflows, tool coordination and sandbox security through interactive demonstrations."
+      content="Grey Matter — AI-powered document intelligence and private digital library."
     />
     <meta property="og:image" content="/og-image.png" />
-
-    <!-- Twitter / X -->
     <meta name="twitter:card" content="summary_large_image" />
-    <meta name="twitter:title" content="Grey Matter — AI Agent Orchestration Playground" />
+    <meta name="twitter:title" content="Grey Matter — Your AI Document Library" />
     <meta
       name="twitter:description"
-      content="Explore AI agent orchestration, multi-step workflows, tool coordination and sandbox security through interactive demonstrations."
+      content="Grey Matter — AI-powered document intelligence and private digital library."
     />
     <meta name="twitter:image" content="/og-image.png" />
-
-    <!-- Apple Web App -->
-    <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-title" content="Grey Matter" />
-    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
-
-    <!-- Icons & PWA Manifest -->
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Geist+Mono:wght@400;500&family=Geist:wght@400;500;600;700&display=swap"
+      rel="stylesheet"
+    />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png" />
     <link rel="icon" type="image/png" sizes="16x16" href="/favicon-16x16.png" />
     <link rel="shortcut icon" href="/favicon.ico" />
     <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
     <link rel="manifest" href="/site.webmanifest" />
-
     <script>
       (() => {
         const stored =
-          localStorage.getItem("grey-matter-theme") ?? localStorage.getItem("afp-theme");
-        const prefersDark = window.matchMedia("(prefers-color-scheme: dark)").matches;
-        if (stored === "dark" || (!stored && prefersDark)) {
+          localStorage.getItem("greymatter-theme") ?? localStorage.getItem("psychobos-theme");
+        if (stored === "dark") {
           document.documentElement.classList.add("dark");
         }
       })();
