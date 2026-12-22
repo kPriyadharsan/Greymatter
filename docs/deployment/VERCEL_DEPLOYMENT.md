@@ -14,9 +14,10 @@ Browser
   ▼  https://<frontend-project>.vercel.app  (first-party origin)
 ┌──────────────────────────────────────────────────────────┐
 │  Project A — Grey Matter Frontend (Root: frontend)       │
-│  • /api/:path*  ──rewrite──▶  Backend /api/:path*        │
-│  • /health      ──rewrite──▶  Backend /health            │
-│  • /(.*)        ──SPA──────▶  /index.html                │
+│  • ^/api/(.*)$  ──route──▶  ${BACKEND_URL}/api/$1        │
+│  • ^/health$    ──route──▶  ${BACKEND_URL}/health        │
+│  • filesystem   ──static─▶  dist/*                       │
+│  • /(.*)        ──SPA────▶  /index.html                  │
 └──────────────────────────────────────────────────────────┘
   │
   ▼  https://<backend-project>.vercel.app   (FastAPI / Python 3.12)
@@ -93,35 +94,46 @@ The root `vercel.json` only applies when Root Directory is empty; explicit Root 
 
 ---
 
-## 7. Exact External Rewrite Configuration (`frontend/vercel.json`)
+## 7. Environment-Driven Proxy Routing (`frontend/vercel.json`)
 
-The active `frontend/vercel.json` currently keeps only the SPA fallback so no fake placeholder hostname is committed or deployed.
-
-**Immediately after Project B deploys and gives you its real domain**, update `frontend/vercel.json` to replace `<backend-project>.vercel.app` (rule order is critical — `/api/:path*` and `/health` **must** precede `/(.*)`):
+`frontend/vercel.json` uses Vercel's `routes` array with request-time environment-variable interpolation (`"env": ["BACKEND_URL"]`). **No backend hostname is hardcoded** in source code or routing config.
 
 ```json
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "buildCommand": "npm run build",
   "outputDirectory": "dist",
-  "rewrites": [
+  "routes": [
     {
-      "source": "/api/:path*",
-      "destination": "https://<backend-project>.vercel.app/api/:path*"
+      "src": "^/api/(.*)$",
+      "dest": "${BACKEND_URL}/api/$1",
+      "env": ["BACKEND_URL"]
     },
     {
-      "source": "/health",
-      "destination": "https://<backend-project>.vercel.app/health"
+      "src": "^/health$",
+      "dest": "${BACKEND_URL}/health",
+      "env": ["BACKEND_URL"]
     },
     {
-      "source": "/(.*)",
-      "destination": "/index.html"
+      "handle": "filesystem"
+    },
+    {
+      "src": "/(.*)",
+      "dest": "/index.html"
     }
   ]
 }
 ```
 
-This single rewrite pattern covers:
+Precedence order:
+1. `^/api/(.*)$` → `${BACKEND_URL}/api/$1` (forwards all API methods, bodies, headers, cookies, query strings, and SSE streams).
+2. `^/health$` → `${BACKEND_URL}/health`.
+3. `{ "handle": "filesystem" }` serves built static assets (`dist/assets/*`, favicons, icons, manifest).
+4. `/(.*)` → `/index.html` handles React Router SPA deep links.
+
+> **Important:** Set `BACKEND_URL` **without a trailing slash** (for example `https://your-backend-project.vercel.app`) in Project A's Vercel Environment Variables (at least for Production). Do **not** prefix it with `VITE_`.
+
+This single routing configuration covers:
 - `/api/v1/auth/google/start` & `/api/v1/auth/google/callback`
 - `/api/v1/auth/me` & `/api/v1/auth/logout`
 - `/api/v1/documents`, `/api/v1/documents/{doc_id}`, `/api/v1/documents/{doc_id}/versions`
@@ -135,10 +147,10 @@ This single rewrite pattern covers:
 ## 8. Backend-First Deployment & Domain-Discovery Sequence
 
 1. **Create & deploy Project B (Backend)** first with all required env vars (temporarily using placeholder values for `AUTH_FRONTEND_URL` / `CORS_ORIGINS` if Project A's domain is unknown yet). Record `https://<backend-project>.vercel.app`.
-2. **Update `frontend/vercel.json`** with the exact backend destination from Step 1 (keep `VITE_API_BASE_URL` empty).
-3. **Create & deploy Project A (Frontend)**. Record `https://<frontend-project>.vercel.app`.
-4. **Update Project B's env vars** (`AUTH_FRONTEND_URL`, `GOOGLE_OAUTH_REDIRECT_URI`, `CORS_ORIGINS`) with `https://<frontend-project>.vercel.app` and **redeploy Project B**.
-5. **Register Google Cloud Console** Authorized JavaScript origin and redirect URI (Sections 10–11).
+2. **Create & deploy Project A (Frontend)** with `BACKEND_URL=https://<backend-project>.vercel.app` (no trailing slash), `VITE_API_BASE_URL` empty/unset, and `VITE_MAX_UPLOAD_MB=4`. Record `https://<frontend-project>.vercel.app`.
+3. **Update Project B's env vars** (`AUTH_FRONTEND_URL`, `GOOGLE_OAUTH_REDIRECT_URI`, `CORS_ORIGINS`) with `https://<frontend-project>.vercel.app` and **redeploy Project B**.
+4. **Register Google Cloud Console** Authorized JavaScript origin and redirect URI (Sections 10–11).
+5. *(No code or `frontend/vercel.json` edits are needed when the backend URL changes — update `BACKEND_URL` in Project A and redeploy.)*
 
 ---
 
@@ -148,10 +160,11 @@ This single rewrite pattern covers:
 
 | Variable | Required | Type | Production Value | Default |
 |---|---|---|---|---|
-| `VITE_API_BASE_URL` | Optional | Public | *(leave empty for Option 1)* | `""` |
+| `BACKEND_URL` | **Required (Production)** | Routing config (not `VITE_`) | Actual backend Vercel HTTPS origin without trailing slash | *(none)* |
+| `VITE_API_BASE_URL` | Optional | Public | *(leave empty / unset)* | `""` |
 | `VITE_MAX_UPLOAD_MB` | Recommended | Public | `4` | `25` |
 
-> Never add `GOOGLE_API_KEY`, `ZILLIZ_CLOUD_TOKEN`, `DATABASE_URL`, `GOOGLE_OAUTH_CLIENT_SECRET`, or any other backend secret to Project A.
+> Never prefix `BACKEND_URL` with `VITE_`, and never add `GOOGLE_API_KEY`, `ZILLIZ_CLOUD_TOKEN`, `DATABASE_URL`, `GOOGLE_OAUTH_CLIENT_SECRET`, or any other backend secret to Project A.
 
 ### Project B — Backend (`backend`)
 
