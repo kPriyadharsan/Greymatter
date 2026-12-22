@@ -13,6 +13,16 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 _BACKEND_ROOT = Path(__file__).resolve().parents[2]
 _REPO_ROOT = _BACKEND_ROOT.parent
 _PLACEHOLDER_MARKERS = ("your_", "paste_", "placeholder", "user:password@")
+_LOCAL_HOSTS = frozenset({"localhost", "127.0.0.1", "::1"})
+
+
+def _is_local_host(hostname: str | None) -> bool:
+    return (hostname or "").lower() in _LOCAL_HOSTS
+
+
+def _is_production_https_url(url: str) -> bool:
+    parsed = urlsplit(url.strip())
+    return parsed.scheme == "https" and not _is_local_host(parsed.hostname)
 
 
 def normalize_postgres_url(url: str) -> str:
@@ -137,14 +147,48 @@ class Settings(BaseSettings):
             raise ValueError(
                 "SESSION_COOKIE_SECURE must be true when SESSION_COOKIE_SAMESITE=none."
             )
-        frontend = urlsplit(self.auth_frontend_url.strip())
-        host = (frontend.hostname or "").lower()
-        is_local = host in {"localhost", "127.0.0.1", "::1"}
-        if frontend.scheme == "https" and not is_local and not self.session_cookie_secure:
+        if _is_production_https_url(self.auth_frontend_url) and not self.session_cookie_secure:
             raise ValueError(
                 "SESSION_COOKIE_SECURE must be true when AUTH_FRONTEND_URL uses a non-local "
                 "https:// origin."
             )
+        return self
+
+    @model_validator(mode="after")
+    def _validate_oauth_redirect_uri(self) -> Settings:
+        creds_configured = is_configured_value(
+            self.google_oauth_client_id
+        ) and is_configured_value(self.google_oauth_client_secret)
+        redirect_configured = is_configured_value(self.google_oauth_redirect_uri)
+
+        if creds_configured and not redirect_configured:
+            raise ValueError(
+                "GOOGLE_OAUTH_REDIRECT_URI is required when GOOGLE_OAUTH_CLIENT_ID "
+                "and GOOGLE_OAUTH_CLIENT_SECRET are configured."
+            )
+
+        if redirect_configured and self.google_oauth_redirect_uri is not None:
+            uri = self.google_oauth_redirect_uri.strip()
+            if any(ch.isspace() or ord(ch) < 32 for ch in uri):
+                raise ValueError(
+                    "GOOGLE_OAUTH_REDIRECT_URI must not contain whitespace or control characters."
+                )
+            parsed = urlsplit(uri)
+            if parsed.scheme not in {"http", "https"} or not parsed.hostname:
+                raise ValueError(
+                    "GOOGLE_OAUTH_REDIRECT_URI must be an absolute http:// or https:// URL."
+                )
+            if parsed.fragment:
+                raise ValueError("GOOGLE_OAUTH_REDIRECT_URI must not contain a URL fragment.")
+            is_local = _is_local_host(parsed.hostname)
+            if parsed.scheme == "http" and (
+                not is_local or _is_production_https_url(self.auth_frontend_url)
+            ):
+                raise ValueError(
+                    "GOOGLE_OAUTH_REDIRECT_URI must use https:// in production "
+                    "(http:// is only allowed for localhost development)."
+                )
+            self.google_oauth_redirect_uri = uri
         return self
 
     @property

@@ -401,3 +401,236 @@ async def test_multi_tenant_isolation_user_a_vs_user_b(
         assert f"samesite={test_settings.session_cookie_samesite.lower()}" in csrf_clear
         assert client_a.get("/api/v1/documents").status_code == 401
         assert user_a.id != user_b.id
+
+
+def test_oauth_redirect_uri_validation_rules(monkeypatch: pytest.MonkeyPatch) -> None:
+    """GOOGLE_OAUTH_REDIRECT_URI must be explicit, absolute, and HTTPS in production."""
+    for key in (
+        "GOOGLE_OAUTH_CLIENT_ID",
+        "GOOGLE_OAUTH_CLIENT_SECRET",
+        "GOOGLE_OAUTH_REDIRECT_URI",
+        "AUTH_FRONTEND_URL",
+        "SESSION_COOKIE_SECURE",
+    ):
+        monkeypatch.delenv(key, raising=False)
+
+    # OAuth intentionally disabled (no credentials, no redirect URI) remains allowed.
+    disabled = Settings(_env_file=None)
+    assert disabled.oauth_configured is False
+    assert disabled.google_oauth_redirect_uri is None
+
+    # Localhost HTTP remains supported for local development.
+    local = Settings(
+        _env_file=None,
+        google_oauth_client_id="cid.apps.googleusercontent.com",
+        google_oauth_client_secret="csecret",
+        google_oauth_redirect_uri="http://localhost:5173/api/v1/auth/google/callback",
+        auth_frontend_url="http://localhost:5173",
+        session_cookie_secure=False,
+    )
+    assert local.oauth_configured is True
+    assert local.google_oauth_redirect_uri == "http://localhost:5173/api/v1/auth/google/callback"
+
+    # Missing redirect URI when OAuth credentials are configured must fail.
+    with pytest.raises(ValueError, match="GOOGLE_OAUTH_REDIRECT_URI is required"):
+        Settings(
+            _env_file=None,
+            google_oauth_client_id="cid.apps.googleusercontent.com",
+            google_oauth_client_secret="csecret",
+            google_oauth_redirect_uri=None,
+        )
+
+    # Placeholder redirect URI when OAuth credentials are configured must fail.
+    with pytest.raises(ValueError, match="GOOGLE_OAUTH_REDIRECT_URI is required"):
+        Settings(
+            _env_file=None,
+            google_oauth_client_id="cid.apps.googleusercontent.com",
+            google_oauth_client_secret="csecret",
+            google_oauth_redirect_uri="your_redirect_uri_here",
+        )
+
+    # Malformed redirect URIs must fail.
+    for bad_uri in (
+        "/api/v1/auth/google/callback",
+        "ftp://app.vercel.app/api/v1/auth/google/callback",
+        "https://app.vercel.app/api/v1/auth/google/callback#frag",
+        "https://app.vercel.app/api/v1/auth/google/callback?a=1 2",
+    ):
+        with pytest.raises(ValueError, match="GOOGLE_OAUTH_REDIRECT_URI"):
+            Settings(
+                _env_file=None,
+                google_oauth_client_id="cid.apps.googleusercontent.com",
+                google_oauth_client_secret="csecret",
+                google_oauth_redirect_uri=bad_uri,
+                auth_frontend_url="https://app.vercel.app",
+                session_cookie_secure=True,
+            )
+
+    # Non-local HTTP redirect URI must fail.
+    with pytest.raises(ValueError, match="must use https://"):
+        Settings(
+            _env_file=None,
+            google_oauth_client_id="cid.apps.googleusercontent.com",
+            google_oauth_client_secret="csecret",
+            google_oauth_redirect_uri=(
+                "http://greymatter-backend-ten.vercel.app/api/v1/auth/google/callback"
+            ),
+            auth_frontend_url="https://greymatter-app.vercel.app",
+            session_cookie_secure=True,
+        )
+
+    # Localhost HTTP callback combined with non-local HTTPS frontend must fail.
+    with pytest.raises(ValueError, match="must use https://"):
+        Settings(
+            _env_file=None,
+            google_oauth_client_id="cid.apps.googleusercontent.com",
+            google_oauth_client_secret="csecret",
+            google_oauth_redirect_uri="http://localhost:5173/api/v1/auth/google/callback",
+            auth_frontend_url="https://greymatter-app.vercel.app",
+            session_cookie_secure=True,
+        )
+
+
+def test_oauth_redirect_uri_env_loading_and_independence(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Changing GOOGLE_OAUTH_REDIRECT_URI changes effective setting; AUTH_FRONTEND_URL cannot."""
+    uri_one = "https://preview-one.vercel.app/api/v1/auth/google/callback"
+    uri_two = "https://preview-two.vercel.app/api/v1/auth/google/callback"
+    frontend_origin = "https://different-frontend.vercel.app"
+
+    monkeypatch.setenv("GOOGLE_OAUTH_CLIENT_ID", "cid.apps.googleusercontent.com")
+    monkeypatch.setenv("GOOGLE_OAUTH_CLIENT_SECRET", "csecret")
+    monkeypatch.setenv("AUTH_FRONTEND_URL", frontend_origin)
+    monkeypatch.setenv("SESSION_COOKIE_SECURE", "true")
+
+    monkeypatch.setenv("GOOGLE_OAUTH_REDIRECT_URI", uri_one)
+    s1 = Settings(_env_file=None)
+    assert s1.google_oauth_redirect_uri == uri_one
+    assert s1.auth_frontend_url == frontend_origin
+
+    monkeypatch.setenv("GOOGLE_OAUTH_REDIRECT_URI", f"  {uri_two}  ")
+    s2 = Settings(_env_file=None)
+    assert s2.google_oauth_redirect_uri == uri_two
+    assert s2.auth_frontend_url == frontend_origin
+
+
+async def test_oauth_auth_url_and_token_exchange_use_exact_env_redirect_uri(
+    monkeypatch: pytest.MonkeyPatch,
+    rag_service: RAGService,
+    test_db: DatabaseManager,
+) -> None:
+    """Both /google/start and Google token exchange must use GOOGLE_OAUTH_REDIRECT_URI verbatim."""
+    from urllib.parse import parse_qs, urlsplit
+
+    import httpx
+
+    custom_redirect = "https://grey-matter-prod.vercel.app/api/v1/auth/google/callback"
+    distinct_frontend = "https://other-frontend.vercel.app"
+    client_id = "prod-client-id.apps.googleusercontent.com"
+
+    monkeypatch.setenv("GOOGLE_OAUTH_CLIENT_ID", client_id)
+    monkeypatch.setenv("GOOGLE_OAUTH_CLIENT_SECRET", "prod-client-secret")
+    monkeypatch.setenv("GOOGLE_OAUTH_REDIRECT_URI", custom_redirect)
+    monkeypatch.setenv("AUTH_FRONTEND_URL", distinct_frontend)
+    monkeypatch.setenv("CORS_ORIGINS", f'["{distinct_frontend}"]')
+    monkeypatch.setenv("SESSION_COOKIE_SECURE", "true")
+
+    settings = Settings(_env_file=None)
+    oauth_client = GoogleOAuthClient(settings)
+    rsa_key = RSAKey.generate_key(2048, {"kid": "test-kid", "use": "sig"})
+    jwks_payload = KeySet([rsa_key]).as_dict()
+    captured_token_forms: list[dict[str, list[str]]] = []
+    captured_nonce: dict[str, str] = {}
+
+    def google_handler(request: httpx.Request) -> httpx.Response:
+        if str(request.url) == "https://accounts.google.com/.well-known/openid-configuration":
+            return httpx.Response(
+                200,
+                json={
+                    "authorization_endpoint": "https://accounts.google.com/o/oauth2/v2/auth",
+                    "token_endpoint": "https://oauth2.googleapis.com/token",
+                    "jwks_uri": "https://www.googleapis.com/oauth2/v3/certs",
+                },
+            )
+        if str(request.url) == "https://www.googleapis.com/oauth2/v3/certs":
+            return httpx.Response(200, json=jwks_payload)
+        if str(request.url) == "https://oauth2.googleapis.com/token":
+            captured_token_forms.append(parse_qs(request.content.decode("utf-8")))
+            id_token = _make_signed_id_token(
+                rsa_key,
+                aud=client_id,
+                nonce=captured_nonce["value"],
+                sub="prod-google-sub",
+                email="prod@example.com",
+            )
+            return httpx.Response(200, json={"id_token": id_token, "token_type": "Bearer"})
+        raise AssertionError(f"Unexpected outbound HTTP call: {request.url}")
+
+    transport = httpx.MockTransport(google_handler)
+    real_async_client = httpx.AsyncClient
+
+    def patched_async_client(*args: object, **kwargs: object) -> httpx.AsyncClient:
+        kwargs["transport"] = transport
+        return real_async_client(*args, **kwargs)  # type: ignore[arg-type]
+
+    monkeypatch.setattr(httpx, "AsyncClient", patched_async_client)
+
+    from authlib.integrations.httpx_client import AsyncOAuth2Client
+
+    class CapturingOAuth2Client(AsyncOAuth2Client):
+        async def post(self, url: object, *args: object, **kwargs: object) -> httpx.Response:
+            assert str(url) == "https://oauth2.googleapis.com/token"
+            data = kwargs.get("data")
+            if isinstance(data, dict):
+                captured_token_forms.append({str(k): [str(v)] for k, v in data.items()})
+            elif isinstance(data, (str, bytes)):
+                raw = data.decode("utf-8") if isinstance(data, bytes) else data
+                captured_token_forms.append(parse_qs(raw))
+            id_token = _make_signed_id_token(
+                rsa_key,
+                aud=client_id,
+                nonce=captured_nonce["value"],
+                sub="prod-google-sub",
+                email="prod@example.com",
+            )
+            return httpx.Response(
+                200,
+                json={"access_token": "mock-at", "id_token": id_token, "token_type": "Bearer"},
+            )
+
+    monkeypatch.setattr(
+        "greymatter.auth.google_oidc.AsyncOAuth2Client",
+        CapturingOAuth2Client,
+    )
+
+    app = create_app(
+        settings=settings,
+        rag_service=rag_service,
+        db_manager=test_db,
+        oauth_client=oauth_client,
+    )
+    with TestClient(app) as client:
+        start_resp = client.get(
+            "/api/v1/auth/google/start?return_to=/assistant",
+            follow_redirects=False,
+        )
+        assert start_resp.status_code == 302
+        auth_qs = parse_qs(urlsplit(start_resp.headers["location"]).query)
+        assert auth_qs["redirect_uri"] == [custom_redirect]
+        assert "localhost" not in start_resp.headers["location"]
+        assert auth_qs["code_challenge_method"] == ["S256"]
+        assert auth_qs["code_challenge"]
+        state = auth_qs["state"][0]
+        captured_nonce["value"] = auth_qs["nonce"][0]
+
+        cb_resp = client.get(
+            f"/api/v1/auth/google/callback?state={state}&code=auth-code-123",
+            follow_redirects=False,
+        )
+        assert cb_resp.status_code == 302
+        assert cb_resp.headers["location"] == f"{distinct_frontend}/assistant"
+        assert len(captured_token_forms) == 1
+        assert captured_token_forms[0]["redirect_uri"] == [custom_redirect]
+        assert captured_token_forms[0]["code"] == ["auth-code-123"]
+        assert captured_token_forms[0]["code_verifier"]

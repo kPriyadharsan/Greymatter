@@ -119,8 +119,13 @@ async def test_check_health_logs_only_sanitized_metadata(
     assert "DATABASE_UNAVAILABLE" in caplog.text
 
 
-def test_cookie_security_validation() -> None:
+def test_cookie_security_validation(monkeypatch: pytest.MonkeyPatch) -> None:
     """Enforce Secure cookies for SameSite=None and non-local HTTPS origins."""
+    # Isolate from root .env values that pymilvus loads into os.environ on import.
+    monkeypatch.delenv("GOOGLE_OAUTH_CLIENT_ID", raising=False)
+    monkeypatch.delenv("GOOGLE_OAUTH_CLIENT_SECRET", raising=False)
+    monkeypatch.delenv("GOOGLE_OAUTH_REDIRECT_URI", raising=False)
+
     # Local HTTP development remains allowed.
     local = Settings(
         _env_file=None,
