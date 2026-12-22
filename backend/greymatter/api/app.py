@@ -11,7 +11,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from greymatter import __version__
 from greymatter.api.errors import register_error_handlers
 from greymatter.api.logging_utils import install_access_log_redaction
-from greymatter.api.routes import auth, conversations, documents, health, query, storage
+from greymatter.api.routes import auth, conversations, documents, health, query, root, storage
 from greymatter.auth import GoogleOAuthClient
 from greymatter.core.config import Settings, get_settings
 from greymatter.db import DatabaseManager
@@ -73,6 +73,7 @@ def create_app(
     )
 
     register_error_handlers(app)
+    app.include_router(root.router)
     app.include_router(health.router)
     app.include_router(auth.router)
     app.include_router(documents.router)

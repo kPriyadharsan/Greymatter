@@ -19,6 +19,21 @@ class ErrorResponse(BaseModel):
     error: ErrorBody
 
 
+class RootLinks(BaseModel):
+    health: str = "/health"
+    api_base: str = "/api/v1"
+    documentation: str | None = None
+
+
+class RootResponse(BaseModel):
+    name: str
+    message: str
+    description: str
+    status: Literal["operational"] = "operational"
+    version: str
+    links: RootLinks
+
+
 class VectorDbHealth(BaseModel):
     provider: str
     collection: str
