@@ -69,11 +69,15 @@ def clear_auth_cookies(response: Response, settings: Settings) -> None:
 
 
 def _allowed_origins(settings: Settings) -> set[str]:
-    origins = {origin.rstrip("/") for origin in settings.cors_origins if origin.strip() != "*"}
+    origins = {
+        origin.strip().rstrip("/").lower()
+        for origin in settings.cors_origins
+        if origin.strip() and origin.strip() != "*"
+    }
     if settings.auth_frontend_url.strip():
         parts = urlsplit(settings.auth_frontend_url.strip())
         if parts.scheme and parts.netloc:
-            origins.add(f"{parts.scheme}://{parts.netloc}")
+            origins.add(f"{parts.scheme}://{parts.netloc}".lower())
     return origins
 
 
@@ -84,7 +88,7 @@ def verify_csrf(request: Request, settings: Settings) -> None:
     allowed = _allowed_origins(settings)
 
     if origin:
-        if origin.rstrip("/") not in allowed:
+        if origin.strip().rstrip("/").lower() not in allowed:
             raise SecurityError(
                 "Request origin is not allowed.",
                 code="INVALID_ORIGIN",
@@ -92,7 +96,9 @@ def verify_csrf(request: Request, settings: Settings) -> None:
             )
     elif referer:
         ref_parts = urlsplit(referer)
-        ref_origin = f"{ref_parts.scheme}://{ref_parts.netloc}" if ref_parts.scheme else ""
+        ref_origin = (
+            f"{ref_parts.scheme}://{ref_parts.netloc}".lower() if ref_parts.scheme else ""
+        )
         if ref_origin not in allowed:
             raise SecurityError(
                 "Request referer origin is not allowed.",

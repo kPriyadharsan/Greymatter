@@ -634,3 +634,72 @@ async def test_oauth_auth_url_and_token_exchange_use_exact_env_redirect_uri(
         assert captured_token_forms[0]["redirect_uri"] == [custom_redirect]
         assert captured_token_forms[0]["code"] == ["auth-code-123"]
         assert captured_token_forms[0]["code_verifier"]
+
+
+async def test_google_start_unconfigured_writes_no_oauth_state(
+    rag_service: RAGService,
+    test_db: DatabaseManager,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Calling /google/start when OAuth is disabled returns 503 without orphan DB state rows."""
+    from sqlalchemy import func, select
+
+    for key in (
+        "GOOGLE_OAUTH_CLIENT_ID",
+        "GOOGLE_OAUTH_CLIENT_SECRET",
+        "GOOGLE_OAUTH_REDIRECT_URI",
+    ):
+        monkeypatch.delenv(key, raising=False)
+
+    disabled_settings = Settings(_env_file=None)
+    app = create_app(
+        settings=disabled_settings,
+        rag_service=rag_service,
+        db_manager=test_db,
+    )
+    with TestClient(app) as client:
+        resp = client.get("/api/v1/auth/google/start", follow_redirects=False)
+        assert resp.status_code == 503
+        assert resp.json()["error"]["code"] == "OAUTH_NOT_CONFIGURED"
+
+    async with test_db.session() as session:
+        count = (
+            await session.execute(select(func.count()).select_from(OAuthStateRecord))
+        ).scalar_one()
+    assert count == 0
+
+
+def test_auth_me_clears_stale_cookies_and_logout_accepts_case_insensitive_origin(
+    test_settings: Settings,
+    rag_service: RAGService,
+    test_db: DatabaseManager,
+) -> None:
+    """Stale cookies are cleared on /auth/me; Origin matches hostnames case-insensitively."""
+    app = create_app(
+        settings=test_settings,
+        rag_service=rag_service,
+        db_manager=test_db,
+    )
+    with TestClient(app) as client:
+        client.cookies.set(test_settings.session_cookie_name, "expired-stale-token")
+        client.cookies.set(test_settings.csrf_cookie_name, "stale-csrf-token")
+        me = client.get("/api/v1/auth/me")
+        assert me.status_code == 200
+        assert me.json()["authenticated"] is False
+        set_cookies = [h.lower() for h in me.headers.get_list("set-cookie")]
+        session_prefix = f"{test_settings.session_cookie_name.lower()}="
+        csrf_prefix = f"{test_settings.csrf_cookie_name.lower()}="
+        assert any(c.startswith(session_prefix) for c in set_cookies)
+        assert any(c.startswith(csrf_prefix) for c in set_cookies)
+
+        # Case-insensitive Origin check on logout succeeds with matching CSRF cookie + header.
+        client.cookies.set(test_settings.csrf_cookie_name, "valid-csrf")
+        logout = client.post(
+            "/api/v1/auth/logout",
+            headers={
+                "Origin": "HTTP://LOCALHOST:5173",
+                "X-CSRF-Token": "valid-csrf",
+            },
+        )
+        assert logout.status_code == 200
+        assert logout.json() == {"logged_out": True}

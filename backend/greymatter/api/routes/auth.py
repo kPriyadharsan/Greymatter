@@ -51,6 +51,14 @@ async def google_start(
     oauth: GoogleOAuthClient = Depends(get_oauth_client),
 ) -> RedirectResponse:
     """Begin Google OIDC Authorization Code + PKCE (S256) flow."""
+    if not settings.oauth_configured:
+        raise OAuthError(
+            "Google OAuth is not configured on the backend. Set GOOGLE_OAUTH_CLIENT_ID, "
+            "GOOGLE_OAUTH_CLIENT_SECRET, and GOOGLE_OAUTH_REDIRECT_URI.",
+            code="OAUTH_NOT_CONFIGURED",
+            status_code=503,
+        )
+
     safe_return = sanitize_return_to(return_to)
     verifier, challenge = build_pkce_pair()
     nonce = generate_csrf_token()
@@ -162,6 +170,10 @@ async def auth_me(
 ) -> AuthMeResponse:
     """Return current session identity (never exposes private data to anonymous callers)."""
     if user is None:
+        if request.cookies.get(settings.session_cookie_name) or request.cookies.get(
+            settings.csrf_cookie_name
+        ):
+            clear_auth_cookies(response, settings)
         return AuthMeResponse(
             authenticated=False,
             oauth_configured=settings.oauth_configured,

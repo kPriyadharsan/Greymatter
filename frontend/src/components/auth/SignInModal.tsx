@@ -26,7 +26,8 @@ function GoogleIcon() {
 }
 
 export function SignInModal() {
-  const { signInModalOpen, closeSignInModal, signInWithGoogle, oauthConfigured } = useAuth();
+  const { signInModalOpen, closeSignInModal, signInWithGoogle, oauthConfigured, authError } =
+    useAuth();
 
   return (
     <Modal
@@ -36,9 +37,19 @@ export function SignInModal() {
       onClose={closeSignInModal}
     >
       <div className="space-y-3">
+        {authError && (
+          <p
+            role="alert"
+            className="rounded-lg border border-[var(--danger)]/25 bg-[var(--danger-soft)] px-3 py-2 text-[11px] text-[var(--danger)]"
+          >
+            {authError}
+          </p>
+        )}
+
         <Button
           variant="primary"
           className="h-10 w-full justify-center gap-2.5"
+          disabled={!oauthConfigured}
           onClick={() => signInWithGoogle()}
         >
           <GoogleIcon />

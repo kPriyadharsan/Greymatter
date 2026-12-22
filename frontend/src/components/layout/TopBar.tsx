@@ -11,7 +11,7 @@ interface TopBarProps {
 }
 
 export function TopBar({ theme, onToggleTheme, onOpenMobileMenu }: TopBarProps) {
-  const { user, isAuthenticated, isLoading, openSignInModal, signOut } = useAuth();
+  const { user, isAuthenticated, isLoading, isSigningOut, openSignInModal, signOut } = useAuth();
   const [menuOpen, setMenuOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
 
@@ -86,14 +86,17 @@ export function TopBar({ theme, onToggleTheme, onOpenMobileMenu }: TopBarProps) 
                   </div>
                   <button
                     type="button"
+                    disabled={isSigningOut}
                     onClick={() => {
                       setMenuOpen(false);
-                      void signOut();
+                      void signOut().catch(() => {
+                        // Error state is surfaced via AuthContext.
+                      });
                     }}
-                    className="mt-1 flex w-full items-center gap-2 rounded-xl px-3 py-2 text-[13px] text-[var(--text-secondary)] transition-colors hover:bg-[var(--surface-hover)] hover:text-[var(--danger)]"
+                    className="mt-1 flex w-full items-center gap-2 rounded-xl px-3 py-2 text-[13px] text-[var(--text-secondary)] transition-colors hover:bg-[var(--surface-hover)] hover:text-[var(--danger)] disabled:opacity-60"
                   >
                     <LogOut className="h-3.5 w-3.5" />
-                    Sign out
+                    {isSigningOut ? "Signing out..." : "Sign out"}
                   </button>
                 </div>
               )}

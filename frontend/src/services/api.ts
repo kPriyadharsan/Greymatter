@@ -36,12 +36,15 @@ export function setCsrfToken(token: string | null): void {
 }
 
 function readCsrfToken(): string | null {
-  if (cachedCsrfToken) return cachedCsrfToken;
-  if (typeof document === "undefined") return null;
-  const match = document.cookie
-    .split("; ")
-    .find((row) => row.startsWith(`${CSRF_COOKIE_NAME}=`));
-  return match ? decodeURIComponent(match.split("=").slice(1).join("=")) : null;
+  if (typeof document !== "undefined") {
+    const match = document.cookie
+      .split("; ")
+      .find((row) => row.startsWith(`${CSRF_COOKIE_NAME}=`));
+    if (match) {
+      return decodeURIComponent(match.split("=").slice(1).join("="));
+    }
+  }
+  return cachedCsrfToken;
 }
 
 function csrfHeaders(): Record<string, string> {
